@@ -1,17 +1,15 @@
 # Inciro: limits and next steps
 
-Status on 2026-12-09: the app is built and tested on a laptop. It is not hosted yet.
+Status on 2026-12-09: the app is live at https://inciro.incept5.dev on 1 `t4g.micro` EC2 instance
+(`eu-west-1`, tag `Name=inciro`). Sign-in emails come from `noreply@incept5.dev`, which has DKIM.
 
-## 1. Hosting is not done
+## 1. Hosting
 
-**Now.** The scripts `deploy/setup.sh` and `deploy/deploy.sh` exist, but nobody has run them.
-`inciro.incept5.dev` does not resolve.
+**Done.** `deploy/setup.sh` made the AWS resources, and `deploy/deploy.sh` shipped the app.
+Run `deploy/deploy.sh` for each new release. SSH access is open only to the IP that ran the setup.
+If your IP changes, run `deploy/setup.sh` again to open SSH to the new IP.
 
-**Why.** The setup adds records to the shared `incept5.dev` DNS zone and starts a paid server
-(1 `t4g.micro` instance in `eu-west-1`, about $7 each month). A person must approve that.
-
-**Next step.** Run `deploy/setup.sh`, then `deploy/deploy.sh`. Then sign in with an `@incept5.com`
-email on the live site, and make sure that the sign-in email arrives in the inbox, not in spam.
+**Still to check.** Make sure that the first sign-in emails arrive in the inbox, not in spam.
 
 ## 2. No backups
 
