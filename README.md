@@ -21,3 +21,5 @@ For live reload, run `npm run dev:server` and `npm run dev` (Vite on :5173), wit
     deploy/deploy.sh   # every release: build, rsync, restart
 
 Data lives on the instance in `/var/lib/inciro` (one JSON file per board, plus uploaded images).
+
+Limits and next steps: [docs/LIMITS-AND-NEXT-STEPS.md](docs/LIMITS-AND-NEXT-STEPS.md)
