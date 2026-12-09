@@ -1,0 +1,124 @@
+export type Side = 'top' | 'right' | 'bottom' | 'left';
+export type ShapeKind =
+  | 'rect' | 'roundrect' | 'ellipse' | 'diamond' | 'triangle' | 'parallelogram'
+  | 'hexagon' | 'star' | 'cylinder' | 'pill' | 'document' | 'arrowRight';
+export type Cap = 'none' | 'arrow' | 'triangle' | 'circle' | 'diamond';
+export type Route = 'straight' | 'elbow' | 'curved';
+export type StrokeStyle = 'solid' | 'dashed' | 'dotted';
+export type Align = 'left' | 'center' | 'right';
+export type VAlign = 'top' | 'middle' | 'bottom';
+
+interface Base {
+  id: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  z: number;
+  locked?: boolean;
+}
+
+export interface TextStyle {
+  text: string;
+  fontSize: number; // 0 = auto fit
+  textColor: string;
+  align: Align;
+  valign: VAlign;
+  bold?: boolean;
+  italic?: boolean;
+  underline?: boolean;
+  strike?: boolean;
+}
+
+export interface StickyEl extends Base, TextStyle {
+  type: 'sticky';
+  color: string;
+}
+export interface ShapeEl extends Base, TextStyle {
+  type: 'shape';
+  shape: ShapeKind;
+  fill: string;
+  stroke: string;
+  strokeWidth: number;
+  strokeStyle: StrokeStyle;
+}
+export interface TextEl extends Base, TextStyle {
+  type: 'text';
+  fill: string;
+}
+export interface FrameEl extends Base {
+  type: 'frame';
+  title: string;
+  fill: string;
+}
+export interface PenEl extends Base {
+  type: 'pen';
+  points: number[]; // flat [x0,y0,x1,y1...] relative to (x,y) at size (w,h)
+  stroke: string;
+  strokeWidth: number;
+  opacity: number;
+}
+export interface ImageEl extends Base {
+  type: 'image';
+  src: string;
+}
+export interface End {
+  id?: string; // attached element
+  side?: Side | 'auto';
+  x: number; // used when free (world coords)
+  y: number;
+}
+export interface ConnectorEl extends Base {
+  type: 'connector';
+  start: End;
+  end: End;
+  route: Route;
+  stroke: string;
+  strokeWidth: number;
+  strokeStyle: StrokeStyle;
+  startCap: Cap;
+  endCap: Cap;
+  label: string;
+}
+
+export type El = StickyEl | ShapeEl | TextEl | FrameEl | PenEl | ImageEl | ConnectorEl;
+export type ElType = El['type'];
+
+export type Tool =
+  | 'select' | 'hand' | 'sticky' | 'text' | 'shape' | 'connector' | 'pen' | 'highlighter' | 'eraser' | 'frame';
+
+export interface Camera {
+  x: number; // screen = (world - cam) * zoom  ->  world = screen / zoom + cam
+  y: number;
+  zoom: number;
+}
+
+export interface Peer {
+  id: string;
+  email: string;
+  name: string;
+  color: string;
+  cursor?: { x: number; y: number } | null;
+  sel?: string[];
+}
+
+export interface User {
+  email: string;
+  name: string;
+  color: string;
+  id?: string;
+}
+
+export interface BoardMeta {
+  id: string;
+  name: string;
+  createdAt: number;
+  updatedAt: number;
+  createdBy: string;
+  updatedBy?: string;
+  count?: number;
+  preview?: [number, number, number, number, string][];
+}
+
+export interface Rect { x: number; y: number; w: number; h: number }
+export interface Pt { x: number; y: number }
