@@ -11,17 +11,28 @@ If your IP changes, run `deploy/setup.sh` again to open SSH to the new IP.
 
 **Still to check.** Make sure that the first sign-in emails arrive in the inbox, not in spam.
 
-## 2. No backups
+## 2. Backups
 
-**Now.** Each board is 1 JSON file in `/var/lib/inciro/boards` on the server. Uploaded images are in
-`/var/lib/inciro/uploads`. The disk stays if someone terminates the instance, but nothing copies the data
-to a second place.
+**Now.** `deploy/setup-backups.sh` sets up 3 layers. Run it again at any time; it changes nothing that is
+already right and updates the scripts on the server.
 
-**Risk.** If the disk fails, or if someone deletes a board by mistake, the team loses that work. Nobody can
-get it back.
+1. **Every hour**, the server copies all boards (also deleted boards and the session secret) to a private
+   S3 bucket in `eu-west-2` (London), away from the server in `eu-west-1`. New images go there too.
+   Object Lock keeps each copy for at least 30 days: nobody, not the server either, can delete or change
+   it in that time. Board copies stay 90 days. The server has no permission to delete anything there.
+2. **Every day at 03:00 UTC**, AWS takes a snapshot of the whole server disk. It keeps 14.
+3. **Every day at 04:30 UTC**, the server tests the newest copy: it downloads it into an empty folder,
+   checks its fingerprint, starts a second Inciro on it, signs in and opens every board. Each board must
+   load with the same objects as in the copy, and every image must be in the bucket. The result goes to
+   `s3://<bucket>/reports/latest.json`. If any check fails, or the newest copy is more than 3 hours old,
+   an email goes to the alert address.
 
-**Next step.** Add a daily EBS snapshot with Amazon Data Lifecycle Manager, and keep 14 days.
-Alternatively, copy `/var/lib/inciro` to a private S3 bucket each night.
+**Restore.** `deploy/restore.sh` lists the copies. `deploy/restore.sh <copy> --board <id>` puts back one
+board; `--all` puts back every board. The boards from before stay on the server in
+`/var/lib/inciro/before-restore-<time>/`.
+
+**Gap.** The tests run on the server. If the server is down, no test runs and no email comes. A check from
+outside (for example a monitor on `/healthz`) would catch that.
 
 ## 3. Deleted boards stay on the disk
 

@@ -19,6 +19,8 @@ For live reload, run `npm run dev:server` and `npm run dev` (Vite on :5173), wit
 
     deploy/setup.sh    # once: SES sender, IAM role, EC2 t4g.micro, Elastic IP, DNS for inciro.incept5.dev
     deploy/deploy.sh   # every release: build, rsync, restart
+    ALERT_EMAIL=you@incept5.com deploy/setup-backups.sh   # once: hourly backups to S3, daily restore test
+    deploy/restore.sh  # list backups; restore one board or all
 
 Data lives on the instance in `/var/lib/inciro` (one JSON file per board, plus uploaded images).
 
