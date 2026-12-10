@@ -1,7 +1,7 @@
 import { memo, useEffect, useLayoutEffect, useRef } from 'react';
 import type { Cap, ConnectorEl, El, Pt, StickyEl, ShapeEl, TextEl, StrokeStyle } from '../types';
 import { connectorGeom, penPath, shapePath, textInset } from '../geometry';
-import { color, fitFont, measureText } from '../defaults';
+import { color, fitFont, measureText, wordFitFont } from '../defaults';
 import { DocView } from './DocView';
 
 type Theme = 'light' | 'dark';
@@ -25,7 +25,7 @@ interface TextBoxProps {
 function TextBox({ el, box, editing, theme, onDone, onLiveHeight }: TextBoxProps) {
   const ref = useRef<HTMLDivElement>(null);
   const auto = el.fontSize === 0;
-  const fs = auto ? fitFont(el.text, box.w, box.h, el.bold, el.type === 'sticky' ? 48 : 64) : el.fontSize;
+  const fs = auto ? fitFont(el.text, box.w, box.h, el.bold, el.type === 'sticky' ? 48 : 64) : wordFitFont(el.text, box.w, el.fontSize, el.bold);
   const style: React.CSSProperties = {
     fontSize: fs,
     color: color(el.textColor, theme),
@@ -52,7 +52,8 @@ function TextBox({ el, box, editing, theme, onDone, onLiveHeight }: TextBoxProps
   if (editing) {
     return (
       <foreignObject x={box.x} y={box.y} width={Math.max(box.w, 1)} height={el.type === "text" ? 4000 : Math.max(box.h, 1)} style={{ overflow: "visible" }}>
-        <div className="el-text" style={style}>
+        {/* clicks in the text move the caret; they must not reach the board, which would end editing */}
+        <div className="el-text" style={style} onPointerDown={(e) => e.stopPropagation()} onMouseDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
           <div
             ref={ref}
             contentEditable
@@ -69,8 +70,9 @@ function TextBox({ el, box, editing, theme, onDone, onLiveHeight }: TextBoxProps
               document.execCommand('insertText', false, e.clipboardData.getData('text/plain'));
             }}
             onInput={() => {
-              if (auto && ref.current?.parentElement) {
-                ref.current.parentElement.style.fontSize = fitFont(ref.current.innerText, box.w, box.h, el.bold, el.type === 'sticky' ? 48 : 64) + 'px';
+              if (ref.current?.parentElement) {
+                const t = ref.current.innerText;
+                ref.current.parentElement.style.fontSize = (auto ? fitFont(t, box.w, box.h, el.bold, el.type === 'sticky' ? 48 : 64) : wordFitFont(t, box.w, el.fontSize, el.bold)) + 'px';
               }
               if (el.type === 'text' && ref.current && onLiveHeight) {
                 onLiveHeight(Math.max(el.fontSize * 1.3, measureText(ref.current.innerText, el.fontSize, el.w, el.bold)));

@@ -59,7 +59,7 @@ input { font: inherit; color: inherit; }
 .board.tool-pen svg.canvas, .board.tool-highlighter svg.canvas { cursor: crosshair; }
 .board.tool-eraser svg.canvas { cursor: cell; }
 
-.el-text { width: 100%; height: 100%; display: flex; overflow: hidden; outline: none; white-space: pre-wrap; word-break: break-word; line-height: 1.3; }
+.el-text { width: 100%; height: 100%; display: flex; overflow: hidden; outline: none; white-space: pre-wrap; word-break: normal; overflow-wrap: normal; line-height: 1.3; }
 .el-text > div { width: 100%; outline: none; min-height: 1em; }
 .el-text [contenteditable='true'] { cursor: text; user-select: text; -webkit-user-select: text; caret-color: var(--accent); }
 .placeholder:empty::before { content: attr(data-ph); opacity: 0.45; }

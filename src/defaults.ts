@@ -88,7 +88,7 @@ let measurer: HTMLDivElement | null = null;
 function getMeasurer() {
   if (!measurer) {
     measurer = document.createElement('div');
-    measurer.style.cssText = 'position:absolute;left:-99999px;top:0;visibility:hidden;white-space:pre-wrap;word-break:break-word;line-height:1.3;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif';
+    measurer.style.cssText = 'position:absolute;left:-99999px;top:0;visibility:hidden;white-space:pre-wrap;word-break:normal;overflow-wrap:normal;line-height:1.3;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif';
     document.body.appendChild(measurer);
   }
   return measurer;
@@ -113,11 +113,33 @@ export function fitFont(text: string, w: number, h: number, bold?: boolean, max 
   fitCache.set(key, r);
   return r;
 }
+// Words never break across lines: when the longest word is wider than the box, the font gets smaller.
+const FONT = '-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif';
+let ctx2d: CanvasRenderingContext2D | null = null;
+const wordCache = new Map<string, number>();
+export function wordFitFont(text: string, width: number, fontSize: number, bold?: boolean): number {
+  if (!text || width <= 0) return fontSize;
+  const key = `${text}|${Math.round(width)}|${fontSize}|${bold ? 1 : 0}`;
+  const hit = wordCache.get(key);
+  if (hit) return hit;
+  if (!ctx2d) ctx2d = document.createElement('canvas').getContext('2d');
+  let r = fontSize;
+  if (ctx2d) {
+    ctx2d.font = `${bold ? 700 : 400} ${fontSize}px ${FONT}`;
+    let widest = 0;
+    for (const w of text.split(/\s+/)) if (w) widest = Math.max(widest, ctx2d.measureText(w).width);
+    if (widest > width) r = Math.max(4, Math.floor((fontSize * width / widest) * 0.97 * 2) / 2);
+  }
+  if (wordCache.size > 4000) wordCache.clear();
+  wordCache.set(key, r);
+  return r;
+}
+
 export function measureText(text: string, fontSize: number, width: number, bold?: boolean): number {
   const m = getMeasurer();
   m.style.width = width + 'px';
   m.style.fontWeight = bold ? '700' : '400';
-  m.style.fontSize = fontSize + 'px';
+  m.style.fontSize = wordFitFont(text, width, fontSize, bold) + 'px';
   m.textContent = (text || 'M') + '​';
   return m.scrollHeight;
 }
