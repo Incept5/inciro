@@ -14,6 +14,7 @@ import { get, live, set, useStore } from '../store';
 import { toScreen, zoomAt } from '../actions';
 import type { EditorView } from '@tiptap/pm/view';
 import { joinDoc, leaveDoc, type DocRoom } from '../collab';
+import { SoftShadow } from './ElementView';
 
 // An A4 page at 96 dpi. The page is laid out at this size and scaled to el.w.
 export const PAGE_W = 794;
@@ -153,7 +154,7 @@ export function DocView({ el, editing }: { el: DocEl; editing: boolean }) {
   const thumbY = over ? MARGIN + (scroll / (textH - viewH)) * (viewH - thumbH) : 0;
   return (
     <g data-id={el.id} transform={`translate(${el.x},${el.y}) scale(${s})`}>
-      <rect x={2} y={4} width={PAGE_W - 4} height={h - 2} fill="rgba(20,10,60,.18)" filter="url(#stickyShadow)" />
+      <SoftShadow w={PAGE_W} h={h} dy={5} alpha={0.14} />
       {/* the paper is SVG, not CSS: Safari does not always paint CSS backgrounds inside SVG */}
       <rect width={PAGE_W} height={h} fill="#ffffff" />
       <foreignObject width={PAGE_W} height={h} style={{ pointerEvents: editing ? 'auto' : 'none' }}>

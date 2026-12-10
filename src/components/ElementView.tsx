@@ -12,6 +12,21 @@ export function dash(style: StrokeStyle, w: number) {
   return undefined;
 }
 
+// ---------- shadow ----------
+/** A soft shadow from a few see-through layers. An SVG blur looks the same but Safari redraws it on
+ *  every zoom step, which made zooming 2.5 times slower. */
+export function SoftShadow({ w, h, dy = 4, alpha = 0.16 }: { w: number; h: number; dy?: number; alpha?: number }) {
+  const layers = [6, 4, 2, 0.5];
+  const a = alpha / 3;
+  return (
+    <g style={{ pointerEvents: 'none' }}>
+      {layers.map((g) => (
+        <rect key={g} x={2 - g} y={dy + 1 - g} width={w - 4 + g * 2} height={h - 4 + g * 2} rx={g + 1} fill={`rgba(20,10,60,${a.toFixed(3)})`} />
+      ))}
+    </g>
+  );
+}
+
 // ---------- text ----------
 interface TextBoxProps {
   el: StickyEl | ShapeEl | TextEl;
@@ -190,7 +205,7 @@ function ElementViewInner({ el, els, theme, zoom, editing, onText, onLiveHeight 
     case 'sticky':
       return (
         <g data-id={el.id} transform={`translate(${el.x},${el.y})`}>
-          <rect x={2} y={5} width={el.w - 4} height={el.h - 4} fill="rgba(20,10,60,.16)" filter="url(#stickyShadow)" />
+          <SoftShadow w={el.w} h={el.h} />
           <rect width={el.w} height={el.h} fill={el.color} />
           <TextBox el={el} box={{ x: el.w * 0.08, y: el.h * 0.08, w: el.w * 0.84, h: el.h * 0.84 }} editing={editing} theme={theme} onDone={(t) => onText(el.id, t)} />
         </g>

@@ -789,9 +789,6 @@ export function Canvas({ onToast }: { onToast: (s: string) => void }) {
           <pattern id="dots" width={gridSize} height={gridSize} patternUnits="userSpaceOnUse" x={ox} y={oy}>
             <circle cx={1} cy={1} r={1} fill="var(--dot)" />
           </pattern>
-          <filter id="stickyShadow" x="-20%" y="-20%" width="140%" height="160%">
-            <feGaussianBlur stdDeviation="4" />
-          </filter>
         </defs>
         {showGrid && <rect width="100%" height="100%" fill="url(#dots)" />}
         <g transform={`scale(${z}) translate(${-camera.x},${-camera.y})`}>
