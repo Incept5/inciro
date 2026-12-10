@@ -348,7 +348,7 @@ function Shortcuts({ onClose }: { onClose: () => void }) {
     ['Connection line', 'L'], ['Pen', 'P'], ['Eraser', 'E'], ['Frame', 'F'],
     ['Zoom in / out', '⌘+ / ⌘−, ⌘ scroll, pinch'], ['Zoom to fit', '⇧1'], ['Zoom to selection', '⇧2'], ['Zoom to 100%', '⇧0'],
     ['Undo / redo', '⌘Z / ⇧⌘Z'], ['Copy / cut / paste', '⌘C / ⌘X / ⌘V'], ['Duplicate', '⌘D, or Option-drag'], ['Select all', '⌘A'],
-    ['Edit text', 'Enter, or double-click'], ['Add sticky note', 'Double-click on empty board'], ['Nudge', 'Arrows (⇧ for 10px)'], ['Lock / unlock', '⌘L'],
+    ['Add or edit text on any object', 'Double-click it (any tool), or Enter'], ['Add sticky note', 'Double-click on empty board'], ['Stop a tool (tools stay on)', 'Esc or V'], ['Nudge', 'Arrows (⇧ for 10px)'], ['Lock / unlock', '⌘L'],
     ['Bring to front / send to back', '⌘] / ⌘['], ['Turn off snapping while dragging', 'Hold ⌘'], ['Move on one axis', 'Hold ⇧ while dragging'],
     ['Resize from center', 'Hold Option while resizing'], ['Add connected shape', 'Click a + dot on a selected shape'], ['Delete', 'Delete / Backspace'],
   ];

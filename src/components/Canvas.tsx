@@ -193,22 +193,26 @@ export function Canvas({ onToast }: { onToast: (s: string) => void }) {
     }
     if (e.button === 2) return;
 
-    // ----- creation tools -----
-    if (s.tool === 'sticky') {
-      const el = makeSticky(p.x, p.y, s.stickyColor);
-      putEls([el], [el.id]);
-      set({ tool: 'select', editingId: el.id });
-      return;
-    }
-    if (s.tool === 'text') {
-      const el = makeText(p.x, p.y);
-      putEls([el], [el.id]);
-      set({ tool: 'select', editingId: el.id });
-      return;
-    }
-    if (s.tool === 'shape' || s.tool === 'frame') {
+    // ----- creation tools (they stay on until Esc or V) -----
+    // A click on an existing object (not a frame body) selects it instead, so it can be moved or double-clicked.
+    const creating = s.tool === 'sticky' || s.tool === 'text' || s.tool === 'shape' || s.tool === 'frame';
+    const hitEl = tgt.id && s.els[tgt.id] && s.els[tgt.id].type !== 'frame' ? tgt.id : tgt.frameTitle;
+    const onUi = !!(tgt.handle || tgt.end || tgt.dot);
+    if (creating && !hitEl && !onUi) {
+      if (s.tool === 'sticky') {
+        const el = makeSticky(p.x, p.y, s.stickyColor);
+        putEls([el], [el.id]);
+        set({ editingId: el.id });
+        return;
+      }
+      if (s.tool === 'text') {
+        const el = makeText(p.x, p.y);
+        putEls([el], [el.id]);
+        set({ editingId: el.id });
+        return;
+      }
       const id = uid();
-      setD({ kind: 'create', id, start: p, before: { [id]: null }, what: s.tool, moved: false });
+      setD({ kind: 'create', id, start: p, before: { [id]: null }, what: s.tool as 'shape' | 'frame', moved: false });
       return;
     }
     if (s.tool === 'pen' || s.tool === 'highlighter') {
@@ -556,7 +560,7 @@ export function Canvas({ onToast }: { onToast: (s: string) => void }) {
         }
         commitFrom(d.before);
         select([d.id]);
-        set({ tool: 'select', editingId: d.what === 'shape' ? d.id : null });
+        set({ editingId: d.what === 'shape' ? d.id : null });
         return;
       }
       case 'pen': {
@@ -625,12 +629,17 @@ export function Canvas({ onToast }: { onToast: (s: string) => void }) {
   // ---------- double click ----------
   const onDoubleClick = (e: React.MouseEvent) => {
     const s = get();
-    if (s.tool !== 'select') return;
-    const t = (e.target as Element).closest('[data-id],[data-frame-title]') as SVGElement | null;
-    const id = t?.dataset.id || t?.dataset.frameTitle;
+    if (s.tool === 'pen' || s.tool === 'highlighter' || s.tool === 'eraser' || s.tool === 'hand') return;
+    // Pointer capture sends dblclick to the <svg> itself, so look up what is under the pointer.
+    const under = document.elementFromPoint(e.clientX, e.clientY);
+    const t = under?.closest('[data-id],[data-frame-title]') as SVGElement | null;
+    // on thin objects the resize handles cover the object: a handle means the selected object
+    const onHandle = under?.closest('[data-handle]') && s.selected.length === 1 ? s.selected[0] : undefined;
+    const id = t?.dataset.id || t?.dataset.frameTitle || onHandle;
+    const p = worldOf(e);
     if (!id || !s.els[id]) {
-      // double-click on empty canvas adds a sticky note
-      const p = worldOf(e);
+      // double-click on empty canvas adds a sticky note (with a creation tool on, the first click already made one)
+      if (s.tool !== 'select') return;
       const el = makeSticky(p.x, p.y, s.stickyColor);
       putEls([el], [el.id]);
       set({ editingId: el.id });
@@ -638,8 +647,15 @@ export function Canvas({ onToast }: { onToast: (s: string) => void }) {
     }
     const el = s.els[id];
     if (el.locked) return;
-    if (el.type === 'frame') { setFrameEdit(id); select([id]); return; }
-    if (hasText(el) || el.type === 'connector') { select([id]); set({ editingId: id }); }
+    if (el.type === 'frame') {
+      if (t?.dataset.frameTitle) { setFrameEdit(id); select([id]); return; }
+    }
+    if (hasText(el) || el.type === 'connector') { select([id]); set({ editingId: id }); return; }
+    // objects without their own text (frame body, image, drawing): put a text box where you clicked
+    const tx = makeText(p.x - 20, p.y);
+    tx.w = 200;
+    putEls([tx], [tx.id]);
+    set({ editingId: tx.id });
   };
 
   const onText = useCallback((id: string, text: string, h?: number) => {
