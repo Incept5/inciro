@@ -54,7 +54,7 @@ input { font: inherit; color: inherit; }
 .board svg.canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .board.tool-hand svg.canvas, .board.panning svg.canvas { cursor: grab; }
 .board.grabbing svg.canvas { cursor: grabbing !important; }
-.board.tool-sticky svg.canvas, .board.tool-shape svg.canvas, .board.tool-frame svg.canvas, .board.tool-connector svg.canvas { cursor: crosshair; }
+.board.tool-sticky svg.canvas, .board.tool-doc svg.canvas, .board.tool-shape svg.canvas, .board.tool-frame svg.canvas, .board.tool-connector svg.canvas { cursor: crosshair; }
 .board.tool-text svg.canvas { cursor: text; }
 .board.tool-pen svg.canvas, .board.tool-highlighter svg.canvas { cursor: crosshair; }
 .board.tool-eraser svg.canvas { cursor: cell; }
@@ -190,3 +190,48 @@ kbd { background: var(--panel-2); border: 1px solid var(--border); border-radius
 .card.new { display: grid; place-items: center; min-height: 214px; border: 2px dashed var(--border); background: transparent; color: var(--accent); font-weight: 600; }
 .card.new:hover { border-color: var(--accent); background: var(--accent-soft); }
 .empty { text-align: center; color: var(--text-3); padding: 60px 0; }
+
+/* ---------- doc (A4 page) ---------- */
+.doc-page {
+  width: 794px; transform-origin: 0 0; box-sizing: border-box; padding: 96px;
+  background: #ffffff repeating-linear-gradient(to bottom, transparent 0 1115px, #e9e7f0 1115px 1123px);
+  color: #1f1f1f; font-family: Arial, 'Helvetica Neue', Helvetica, sans-serif; font-size: 14.67px; line-height: 1.5;
+  white-space: normal; word-break: break-word; overflow: hidden; color-scheme: light;
+}
+.doc-body { outline: none; min-height: 22px; }
+.doc-body[contenteditable='true'] { cursor: text; user-select: text; -webkit-user-select: text; caret-color: #1f1f1f; }
+.doc-body > :first-child { margin-top: 0; }
+.doc-body p { margin: 0; }
+.doc-body h1 { font-size: 34.67px; font-weight: 400; line-height: 1.2; margin: 0 0 4px; }
+.doc-body h2 { font-size: 26.67px; font-weight: 400; line-height: 1.25; margin: 26px 0 8px; }
+.doc-body h3 { font-size: 21.33px; font-weight: 400; line-height: 1.3; margin: 21px 0 5px; color: #333; }
+.doc-body h4 { font-size: 18.67px; font-weight: 400; line-height: 1.3; margin: 18px 0 4px; color: #555; }
+.doc-body ul, .doc-body ol { margin: 0; padding-left: 36px; }
+.doc-body ul ul { list-style-type: circle; }
+.doc-body ul ul ul { list-style-type: square; }
+.doc-body ol ol { list-style-type: lower-alpha; }
+.doc-body ol ol ol { list-style-type: lower-roman; }
+.doc-body blockquote { margin: 8px 0; padding: 2px 0 2px 16px; border-left: 3px solid #d4d0e2; color: #555; }
+.doc-body a { color: #1a5fd0; }
+.doc-body hr { border: 0; border-top: 1px solid #ccc; margin: 12px 0; }
+.doc-body pre, .doc-body code { font-family: ui-monospace, Menlo, monospace; font-size: 0.9em; }
+.doc-empty { color: #a7a4b6; font-size: 18px; }
+
+.doc-toolbar { height: 44px; padding: 0 6px; gap: 1px; transform: translate(-50%, -100%); white-space: nowrap; z-index: 16; }
+.doc-toolbar .vsep { width: 1px; height: 22px; background: var(--border); margin: 0 4px; flex: none; }
+.doc-style-btn {
+  height: 32px; min-width: 128px; padding: 0 8px; border: 0; border-radius: 6px; background: none; cursor: pointer;
+  display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 13px;
+}
+.doc-style-btn:hover { background: var(--hover); }
+.doc-style-menu { top: 40px; left: 0; flex-direction: column; align-items: stretch; padding: 6px; min-width: 220px; }
+.doc-style-item { display: flex; align-items: center; gap: 6px; border: 0; background: none; padding: 6px 8px; border-radius: 6px; cursor: pointer; text-align: left; }
+.doc-style-item:hover { background: var(--hover); }
+.doc-style-item .tick { width: 16px; display: grid; place-items: center; color: var(--accent); }
+.doc-sample.h1 { font-size: 24px; }
+.doc-sample.h2 { font-size: 20px; }
+.doc-sample.h3 { font-size: 17px; }
+.doc-sample.h4 { font-size: 15px; color: var(--text-2); }
+.doc-sample.p { font-size: 13px; }
+.doc-done { margin-left: 4px; height: 30px; padding: 0 12px; border: 0; border-radius: 6px; background: var(--accent); color: var(--accent-ink); font-size: 13px; font-weight: 600; cursor: pointer; }
+.doc-done:hover { background: var(--accent-hover); }

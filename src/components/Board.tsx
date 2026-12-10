@@ -149,7 +149,7 @@ export function Board({ id, navigate }: { id: string; navigate: (p: string) => v
       }
       if (e.key === 'Enter' && s.selected.length === 1) {
         const el = s.els[s.selected[0]];
-        if (el && (hasText(el) || el.type === 'connector') && !el.locked) { e.preventDefault(); set({ editingId: el.id }); }
+        if (el && (hasText(el) || el.type === 'connector' || el.type === 'doc') && !el.locked) { e.preventDefault(); set({ editingId: el.id }); }
         return;
       }
       if (e.key.startsWith('Arrow') && s.selected.length) {
@@ -163,7 +163,7 @@ export function Board({ id, navigate }: { id: string; navigate: (p: string) => v
         return;
       }
       if (e.key === '?') { setHelp(true); return; }
-      const tools: Record<string, Parameters<typeof setTool>[0]> = { v: 'select', h: 'hand', n: 'sticky', t: 'text', s: 'shape', r: 'shape', o: 'shape', l: 'connector', p: 'pen', e: 'eraser', f: 'frame' };
+      const tools: Record<string, Parameters<typeof setTool>[0]> = { v: 'select', h: 'hand', n: 'sticky', t: 'text', s: 'shape', r: 'shape', o: 'shape', l: 'connector', p: 'pen', e: 'eraser', f: 'frame', d: 'doc' };
       if (tools[k] && !e.altKey) {
         if (k === 'r') set({ shapeKind: 'rect' });
         if (k === 'o') set({ shapeKind: 'ellipse' });

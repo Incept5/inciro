@@ -1,4 +1,4 @@
-import type { ConnectorEl, El, End, FrameEl, ShapeEl, ShapeKind, StickyEl, TextEl } from './types';
+import type { ConnectorEl, DocEl, El, End, FrameEl, ShapeEl, ShapeKind, StickyEl, TextEl } from './types';
 import { topZ, bottomZ, uid } from './store';
 
 // Theme-aware color tokens: 'ink' is the main text/line color, 'paper' the shape fill.
@@ -60,6 +60,12 @@ export function makeText(x: number, y: number): TextEl {
     id: uid(), type: 'text', x, y: y - 14, w: 240, h: 30, z: topZ(), fill: 'transparent',
     text: '', fontSize: 20, textColor: 'ink', align: 'left', valign: 'top',
   };
+}
+
+// A4 page, shown at half size; double-click it to write
+export function makeDoc(x: number, y: number): DocEl {
+  const w = 397, h = 561.5;
+  return { id: uid(), type: 'doc', x: x - w / 2, y: y - 40, w, h, z: topZ(), html: '', fill: '#ffffff' };
 }
 
 export function makeFrame(x: number, y: number, w: number, h: number, n: number): FrameEl {

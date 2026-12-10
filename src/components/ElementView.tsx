@@ -2,6 +2,7 @@ import { memo, useEffect, useLayoutEffect, useRef } from 'react';
 import type { Cap, ConnectorEl, El, Pt, StickyEl, ShapeEl, TextEl, StrokeStyle } from '../types';
 import { connectorGeom, penPath, shapePath, textInset } from '../geometry';
 import { color, fitFont, measureText } from '../defaults';
+import { DocView } from './DocView';
 
 type Theme = 'light' | 'dark';
 
@@ -247,6 +248,8 @@ function ElementViewInner({ el, els, theme, zoom, editing, onText, onLiveHeight 
           <rect width={el.w} height={el.h} fill="rgba(0,0,0,0)" />
         </g>
       );
+    case 'doc':
+      return <DocView el={el} editing={editing} />;
     case 'connector':
       return <ConnectorView el={el} els={els} theme={theme} zoom={zoom} editing={editing} onLabelDone={(t) => onText(el.id, t)} />;
   }

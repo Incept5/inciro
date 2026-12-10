@@ -62,6 +62,11 @@ export interface ImageEl extends Base {
   type: 'image';
   src: string;
 }
+export interface DocEl extends Base {
+  type: 'doc';
+  html: string; // sanitized rich text (headings, lists, bold...)
+  fill: string;
+}
 export interface End {
   id?: string; // attached element
   side?: Side | 'auto';
@@ -81,11 +86,11 @@ export interface ConnectorEl extends Base {
   label: string;
 }
 
-export type El = StickyEl | ShapeEl | TextEl | FrameEl | PenEl | ImageEl | ConnectorEl;
+export type El = StickyEl | ShapeEl | TextEl | FrameEl | PenEl | ImageEl | ConnectorEl | DocEl;
 export type ElType = El['type'];
 
 export type Tool =
-  | 'select' | 'hand' | 'sticky' | 'text' | 'shape' | 'connector' | 'pen' | 'highlighter' | 'eraser' | 'frame';
+  | 'select' | 'hand' | 'sticky' | 'text' | 'shape' | 'connector' | 'pen' | 'highlighter' | 'eraser' | 'frame' | 'doc';
 
 export interface Camera {
   x: number; // screen = (world - cam) * zoom  ->  world = screen / zoom + cam

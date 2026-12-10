@@ -62,6 +62,7 @@ export function SelectionToolbar() {
 
   const items = selected.map((id) => els[id]).filter(Boolean) as El[];
   if (!items.length) return null;
+  if (editingId && els[editingId]?.type === 'doc') return null;
   const box = unionRects(items.map((e) => boundsOf(e, els)))!;
   const top = toScreen(box.x + box.w / 2, box.y, camera);
   const bottom = toScreen(box.x, box.y + box.h, camera);

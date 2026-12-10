@@ -1,7 +1,7 @@
 import { useRef } from 'react';
 import {
   MousePointer2, Hand, StickyNote, Type, Shapes, Spline, PenLine, Frame, ImagePlus, Undo2, Redo2, Highlighter, Eraser,
-  MoveUpRight, CornerDownRight, Waves,
+  MoveUpRight, CornerDownRight, Waves, FileText,
 } from 'lucide-react';
 import { useStore, set, setTool, undo, redo } from '../store';
 import type { Tool } from '../types';
@@ -56,6 +56,7 @@ export function Toolbar({ onToast }: { onToast: (s: string) => void }) {
       {btn('connector', <Spline size={20} />, 'Connection line', 'L')}
       {btn('pen', <PenLine size={20} />, 'Pen', 'P', drawing)}
       {btn('frame', <Frame size={20} />, 'Frame', 'F')}
+      {btn('doc', <FileText size={20} />, 'Document (A4 page)', 'D')}
       <button className="icon-btn" title="Upload image" onClick={() => fileRef.current?.click()}><ImagePlus size={20} /></button>
       <input
         ref={fileRef} type="file" accept="image/*" multiple hidden

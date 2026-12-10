@@ -1,7 +1,7 @@
 # Inciro
 
 A whiteboard for the Incept5 team: infinite canvas, sticky notes, shapes, text, connectors for flow charts,
-frames, pen, images, snap guides, align and distribute, live cursors, light and dark theme.
+frames, pen, images, A4 documents with headings and lists, snap guides, align and distribute, live cursors, light and dark theme.
 
 Only `@incept5.com` emails can sign in. The server emails a one-time sign-in link; after that a signed,
 HttpOnly cookie keeps the browser signed in (400 days, renewed each week of use).

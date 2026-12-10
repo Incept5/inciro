@@ -2,8 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useStore, get, set, live, snapshot, commitFrom, putEls, select, uid, topZ, removeEls, updateEls, commit, discard } from '../store';
 import type { ConnectorEl, El, End, PenEl, Pt, Rect, Side, ShapeEl } from '../types';
 import { anchorPoint, boundsOf, connectorGeom, intersects, nearestSide, normRect, rectOf, SIDES, snapRect, unionRects, type Guide } from '../geometry';
-import { color, hasText, makeConnector, makeFrame, makeShape, makeSticky, makeText, measureText } from '../defaults';
+import { color, hasText, makeConnector, makeDoc, makeFrame, makeShape, makeSticky, makeText, measureText } from '../defaults';
 import { ElementView } from './ElementView';
+import { DocToolbar } from './DocView';
 import { addImageFile, cloneEls, frameChildren, toScreen, toWorld, viewRect, zoomAt, withAttached } from '../actions';
 
 type Snap = Record<string, El | null>;
@@ -195,7 +196,7 @@ export function Canvas({ onToast }: { onToast: (s: string) => void }) {
 
     // ----- creation tools (they stay on until Esc or V) -----
     // A click on an existing object (not a frame body) selects it instead, so it can be moved or double-clicked.
-    const creating = s.tool === 'sticky' || s.tool === 'text' || s.tool === 'shape' || s.tool === 'frame';
+    const creating = s.tool === 'sticky' || s.tool === 'text' || s.tool === 'shape' || s.tool === 'frame' || s.tool === 'doc';
     const hitEl = tgt.id && s.els[tgt.id] && s.els[tgt.id].type !== 'frame' ? tgt.id : tgt.frameTitle;
     const onUi = !!(tgt.handle || tgt.end || tgt.dot);
     if (creating && !hitEl && !onUi) {
@@ -203,6 +204,12 @@ export function Canvas({ onToast }: { onToast: (s: string) => void }) {
         const el = makeSticky(p.x, p.y, s.stickyColor);
         putEls([el], [el.id]);
         set({ editingId: el.id });
+        return;
+      }
+      if (s.tool === 'doc') {
+        const el = makeDoc(p.x, p.y);
+        putEls([el], [el.id]);
+        set({ editingId: el.id, tool: 'select' });
         return;
       }
       if (s.tool === 'text') {
@@ -460,7 +467,7 @@ export function Canvas({ onToast }: { onToast: (s: string) => void }) {
     const ids = Object.keys(d.orig);
     const single = ids.length === 1 ? d.orig[ids[0]] : null;
     const corner = h.length === 2;
-    const keepAspect = corner && (shift !== !!(single && (single.type === 'sticky' || single.type === 'image' || single.type === 'pen' || (single.type === 'text'))) || (!single && !shift));
+    const keepAspect = corner && (shift !== !!(single && (single.type === 'sticky' || single.type === 'image' || single.type === 'pen' || single.type === 'doc' || (single.type === 'text'))) || (!single && !shift));
     let x1 = b0.x, y1 = b0.y, x2 = b0.x + b0.w, y2 = b0.y + b0.h;
     if (h.includes('w')) x1 = p.x;
     if (h.includes('e')) x2 = p.x;
@@ -650,7 +657,7 @@ export function Canvas({ onToast }: { onToast: (s: string) => void }) {
     if (el.type === 'frame') {
       if (t?.dataset.frameTitle) { setFrameEdit(id); select([id]); return; }
     }
-    if (hasText(el) || el.type === 'connector') { select([id]); set({ editingId: id }); return; }
+    if (hasText(el) || el.type === 'connector' || el.type === 'doc') { select([id]); set({ editingId: id }); return; }
     // objects without their own text (frame body, image, drawing): put a text box where you clicked
     const tx = makeText(p.x - 20, p.y);
     tx.w = 200;
@@ -688,7 +695,7 @@ export function Canvas({ onToast }: { onToast: (s: string) => void }) {
   const selBox = selectionBox(selected, els);
   const single = selected.length === 1 ? els[selected[0]] : null;
   const showHandles = selBox && !(single?.type === 'connector') && !selected.some((id) => els[id]?.locked) && !(d && (d.kind === 'move' || d.kind === 'connect')) && !editingId;
-  const showDots = single && (single.type === 'shape' || single.type === 'sticky' || single.type === 'image' || single.type === 'text') && !single.locked && !d && !editingId && tool === 'select';
+  const showDots = single && (single.type === 'shape' || single.type === 'sticky' || single.type === 'image' || single.type === 'text' || single.type === 'doc') && !single.locked && !d && !editingId && tool === 'select';
   const sel = new Set(selected);
 
   const z = camera.zoom;
@@ -773,6 +780,7 @@ export function Canvas({ onToast }: { onToast: (s: string) => void }) {
           })()}
           {showHandles && selBox && HANDLES.filter((h) => {
             if (single?.type === 'text') return h === 'e' || h === 'w' || h.length === 2;
+            if (single?.type === 'doc') return h.length === 2;
             if (selBox.w * z < 40 && (h === 'n' || h === 's')) return false;
             if (selBox.h * z < 40 && (h === 'e' || h === 'w')) return false;
             return true;
@@ -830,6 +838,8 @@ export function Canvas({ onToast }: { onToast: (s: string) => void }) {
           })()}
         </g>
       </svg>
+
+      {editingId && els[editingId]?.type === 'doc' && <DocToolbar id={editingId} />}
 
       {frameEdit && els[frameEdit] && els[frameEdit].type === 'frame' && (() => {
         const f = els[frameEdit] as Extract<El, { type: 'frame' }>;
