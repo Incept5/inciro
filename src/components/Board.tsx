@@ -161,7 +161,7 @@ export function Board({ id, navigate }: { id: string; navigate: (p: string) => v
         const dx = e.key === 'ArrowLeft' ? -d : e.key === 'ArrowRight' ? d : 0;
         const dy = e.key === 'ArrowUp' ? -d : e.key === 'ArrowDown' ? d : 0;
         updateEls(s.selected, (el) => (el.locked ? null : el.type === 'connector'
-          ? { start: el.start.id ? el.start : { ...el.start, x: el.start.x + dx, y: el.start.y + dy }, end: el.end.id ? el.end : { ...el.end, x: el.end.x + dx, y: el.end.y + dy } }
+          ? { start: el.start.id ? el.start : { ...el.start, x: el.start.x + dx, y: el.start.y + dy }, end: el.end.id ? el.end : { ...el.end, x: el.end.x + dx, y: el.end.y + dy }, waypoints: el.waypoints?.map((w) => ({ x: w.x + dx, y: w.y + dy })) }
           : { x: el.x + dx, y: el.y + dy }));
         return;
       }

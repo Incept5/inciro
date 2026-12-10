@@ -75,6 +75,7 @@ export function cloneEls(list: El[], dx: number, dy: number): El[] {
         if (end.id && map.has(end.id)) end.id = map.get(end.id);
         else { end.id = undefined; end.side = undefined; end.x = p.x + dx; end.y = p.y + dy; }
       }
+      c.waypoints = c.waypoints?.map((w) => ({ x: w.x + dx, y: w.y + dy }));
     }
     return c;
   });
@@ -151,6 +152,7 @@ export function pasteEls(list: El[] | null, at?: Pt) {
         if (end.id && map.has(end.id)) end.id = map.get(end.id);
         else { end.id = undefined; end.x += dx; end.y += dy; }
       }
+      c.waypoints = c.waypoints?.map((w) => ({ x: w.x + dx, y: w.y + dy }));
     }
     return c;
   });

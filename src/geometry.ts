@@ -80,9 +80,9 @@ function roughPoint(end: End, els: Record<string, El>): Pt {
   return t ? center(t) : { x: end.x, y: end.y };
 }
 
-function resolveEnd(end: End, other: End, els: Record<string, El>): Resolved {
+function resolveEnd(end: End, other: End, els: Record<string, El>, toward?: Pt): Resolved {
   const t = endTarget(end, els);
-  const otherP = roughPoint(other, els);
+  const otherP = toward ?? roughPoint(other, els);
   if (t) {
     const side = !end.side || end.side === 'auto' ? autoSide(t, otherP) : end.side;
     return { p: anchorPoint(t, side), dir: DIR[side], el: t };
@@ -102,6 +102,7 @@ export interface ConnGeom {
   endAngle: number;
   mid: Pt;
   bounds: Rect;
+  segMids: Pt[]; // a point on the line in the middle of each part between two nodes (ends and bend points)
 }
 
 const STUB = 24;
@@ -196,27 +197,84 @@ function polyMid(pts: Pt[]): Pt {
   return pts[0];
 }
 
+const dist = (p: Pt, q: Pt) => Math.hypot(q.x - p.x, q.y - p.y);
+function bez(p0: Pt, c1: Pt, c2: Pt, p1: Pt, t: number): Pt {
+  const mt = 1 - t;
+  return {
+    x: mt ** 3 * p0.x + 3 * mt * mt * t * c1.x + 3 * mt * t * t * c2.x + t ** 3 * p1.x,
+    y: mt ** 3 * p0.y + 3 * mt * mt * t * c1.y + 3 * mt * t * t * c2.y + t ** 3 * p1.y,
+  };
+}
+
 export function connectorGeom(c: ConnectorEl, els: Record<string, El>): ConnGeom {
-  const a = resolveEnd(c.start, c.end, els);
-  const b = resolveEnd(c.end, c.start, els);
+  const wps = c.waypoints ?? [];
+  // with bend points, each end faces its nearest bend point instead of the far end
+  const a = resolveEnd(c.start, c.end, els, wps[0]);
+  const b = resolveEnd(c.end, c.start, els, wps[wps.length - 1]);
   let d: string, points: Pt[], startAngle: number, endAngle: number, mid: Pt;
-  if (c.route === 'curved') {
-    const dist = Math.hypot(b.p.x - a.p.x, b.p.y - a.p.y);
-    const k = Math.max(30, Math.min(dist * 0.45, 260));
+  let segMids: Pt[];
+  if (!wps.length && c.route === 'curved') {
+    const k = Math.max(30, Math.min(dist(a.p, b.p) * 0.45, 260));
     const c1 = { x: a.p.x + a.dir.x * k, y: a.p.y + a.dir.y * k };
     const c2 = { x: b.p.x + b.dir.x * k, y: b.p.y + b.dir.y * k };
     points = [a.p, c1, c2, b.p];
     d = `M${a.p.x},${a.p.y} C${c1.x},${c1.y} ${c2.x},${c2.y} ${b.p.x},${b.p.y}`;
     startAngle = Math.atan2(a.p.y - c1.y, a.p.x - c1.x);
     endAngle = Math.atan2(b.p.y - c2.y, b.p.x - c2.x);
-    const t = 0.5, mt = 1 - t;
-    mid = {
-      x: mt ** 3 * a.p.x + 3 * mt * mt * t * c1.x + 3 * mt * t * t * c2.x + t ** 3 * b.p.x,
-      y: mt ** 3 * a.p.y + 3 * mt * mt * t * c1.y + 3 * mt * t * t * c2.y + t ** 3 * b.p.y,
-    };
+    mid = bez(a.p, c1, c2, b.p, 0.5);
+    segMids = [mid];
+  } else if (c.route === 'curved') {
+    // a smooth curve through every bend point (Catmull-Rom spline as cubic Béziers)
+    const n = [a.p, ...wps, b.p];
+    const T = n.map((p, i) => {
+      if (i === 0) { const l = dist(p, n[1]); return { x: a.dir.x * l, y: a.dir.y * l }; }
+      if (i === n.length - 1) { const l = dist(n[i - 1], p); return { x: -b.dir.x * l, y: -b.dir.y * l }; }
+      return { x: (n[i + 1].x - n[i - 1].x) / 2, y: (n[i + 1].y - n[i - 1].y) / 2 };
+    });
+    d = `M${n[0].x},${n[0].y}`;
+    points = [n[0]];
+    segMids = [];
+    let firstC = n[0], lastC = n[0];
+    for (let i = 0; i < n.length - 1; i++) {
+      const c1 = { x: n[i].x + T[i].x / 3, y: n[i].y + T[i].y / 3 };
+      const c2 = { x: n[i + 1].x - T[i + 1].x / 3, y: n[i + 1].y - T[i + 1].y / 3 };
+      if (i === 0) firstC = c1;
+      lastC = c2;
+      d += ` C${c1.x},${c1.y} ${c2.x},${c2.y} ${n[i + 1].x},${n[i + 1].y}`;
+      for (let k = 1; k <= 12; k++) points.push(bez(n[i], c1, c2, n[i + 1], k / 12));
+      segMids.push(bez(n[i], c1, c2, n[i + 1], 0.5));
+    }
+    startAngle = Math.atan2(a.p.y - firstC.y, a.p.x - firstC.x);
+    endAngle = Math.atan2(b.p.y - lastC.y, b.p.x - lastC.x);
+    mid = polyMid(points);
   } else {
-    points = c.route === 'elbow' ? elbowPoints(a, b) : [a.p, b.p];
-    d = c.route === 'elbow' ? roundedPath(points, 10) : `M${a.p.x},${a.p.y} L${b.p.x},${b.p.y}`;
+    if (!wps.length) {
+      points = c.route === 'elbow' ? elbowPoints(a, b) : [a.p, b.p];
+      segMids = [polyMid(points)];
+    } else if (c.route === 'straight') {
+      points = [a.p, ...wps, b.p];
+      segMids = points.slice(1).map((q, i) => ({ x: (points[i].x + q.x) / 2, y: (points[i].y + q.y) / 2 }));
+    } else {
+      // elbow through bend points: right angles only
+      const s = { x: a.p.x + a.dir.x * STUB, y: a.p.y + a.dir.y * STUB };
+      const e = { x: b.p.x + b.dir.x * STUB, y: b.p.y + b.dir.y * STUB };
+      const parts: Pt[][] = [];
+      let cur = s;
+      let horiz = a.dir.x !== 0;
+      for (const q of wps) {
+        const corner = horiz ? { x: q.x, y: cur.y } : { x: cur.x, y: q.y };
+        parts.push([cur, corner, q]);
+        cur = q;
+        horiz = !horiz;
+      }
+      const corner = b.dir.x !== 0 ? { x: cur.x, y: e.y } : { x: e.x, y: cur.y };
+      parts.push([cur, corner, e]);
+      parts[0].unshift(a.p);
+      parts[parts.length - 1].push(b.p);
+      segMids = parts.map((pp) => polyMid(simplify(pp)));
+      points = simplify(parts.flatMap((pp, i) => (i ? pp.slice(1) : pp)));
+    }
+    d = c.route === 'elbow' ? roundedPath(points, 10) : points.map((p, i) => `${i ? 'L' : 'M'}${p.x},${p.y}`).join(' ');
     const p0 = points[0], p1 = points[1] ?? points[0];
     const q0 = points[points.length - 1], q1 = points[points.length - 2] ?? q0;
     startAngle = Math.atan2(p0.y - p1.y, p0.x - p1.x);
@@ -224,7 +282,7 @@ export function connectorGeom(c: ConnectorEl, els: Record<string, El>): ConnGeom
     mid = polyMid(points);
   }
   const bounds = unionRects(points.map((p) => ({ x: p.x, y: p.y, w: 0, h: 0 })))!;
-  return { d, points, start: a.p, end: b.p, startAngle, endAngle, mid, bounds };
+  return { d, points, start: a.p, end: b.p, startAngle, endAngle, mid, bounds, segMids };
 }
 
 export function boundsOf(el: El, els: Record<string, El>): Rect {

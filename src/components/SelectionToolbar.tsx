@@ -3,8 +3,7 @@ import {
   Bold, Italic, Underline, Strikethrough, AlignLeft, AlignCenter, AlignRight, Lock, Unlock, Copy, Trash2,
   BringToFront, SendToBack, AlignStartVertical, AlignCenterVertical, AlignEndVertical, AlignStartHorizontal,
   AlignCenterHorizontal, AlignEndHorizontal, AlignHorizontalSpaceAround, AlignVerticalSpaceAround, LayoutGrid,
-  MoveUpRight, CornerDownRight, Waves, ArrowLeftRight, MoreHorizontal, AlignVerticalJustifyStart, AlignVerticalJustifyCenter, AlignVerticalJustifyEnd,
-} from 'lucide-react';
+  MoveUpRight, CornerDownRight, Waves, ArrowLeftRight, MoreHorizontal, AlignVerticalJustifyStart, AlignVerticalJustifyCenter, AlignVerticalJustifyEnd, Eraser } from 'lucide-react';
 import { useStore, get, updateEls, removeEls } from '../store';
 import type { Cap, El, StrokeStyle } from '../types';
 import { boundsOf, unionRects } from '../geometry';
@@ -127,6 +126,12 @@ export function SelectionToolbar() {
                   {r === 'elbow' ? <CornerDownRight size={17} /> : r === 'straight' ? <MoveUpRight size={17} /> : <Waves size={17} />}
                 </button>
               ))}
+              {conns.some((e) => (e as Extract<El, { type: 'connector' }>).waypoints?.length) && (
+                <button className="icon-btn sm" title="Remove bend points"
+                  onClick={() => patch((e) => e.type === 'connector', { waypoints: [] } as Partial<El>)}>
+                  <Eraser size={16} />
+                </button>
+              )}
               <div className="sep" />
               <button className="icon-btn" style={{ width: 44 }} title="Start" onClick={() => toggle('startCap')}><CapIcon cap={(conns[0] as Extract<El, { type: 'connector' }>).startCap} flip /></button>
               <button className="icon-btn sm" title="Swap ends"

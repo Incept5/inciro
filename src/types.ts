@@ -84,6 +84,7 @@ export interface ConnectorEl extends Base {
   startCap: Cap;
   endCap: Cap;
   label: string;
+  waypoints?: Pt[]; // bend points the line passes through (world coords)
 }
 
 export type El = StickyEl | ShapeEl | TextEl | FrameEl | PenEl | ImageEl | ConnectorEl | DocEl;

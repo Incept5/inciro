@@ -16,6 +16,7 @@ type Drag =
   | { kind: 'resize'; handle: Handle; before: Snap; orig: Record<string, El>; box0: Rect; others: Rect[] }
   | { kind: 'connect'; draft: ConnectorEl; startS: Pt; moved: boolean; fromId?: string; fromSide?: Side; quick: boolean }
   | { kind: 'endpoint'; id: string; which: 'start' | 'end'; before: Snap }
+  | { kind: 'waypoint'; id: string; index: number; before: Snap; added: boolean; moved: boolean; startS: Pt }
   | { kind: 'create'; id: string; start: Pt; before: Snap; what: 'shape' | 'frame'; moved: boolean }
   | { kind: 'pen'; id: string; pts: number[] }
   | { kind: 'erase'; before: Snap; hit: Set<string> };
@@ -183,7 +184,7 @@ export function Canvas({ onToast }: { onToast: (s: string) => void }) {
     if (active && active !== document.body) active.blur();
     if (frameEdit) setFrameEdit(null);
     const p = worldOf(e);
-    const target = (e.target as Element).closest('[data-handle],[data-id],[data-frame-title],[data-dot],[data-end]') as HTMLElement | SVGElement | null;
+    const target = (e.target as Element).closest('[data-handle],[data-id],[data-frame-title],[data-dot],[data-end],[data-wp],[data-addwp]') as HTMLElement | SVGElement | null;
     const tgt = target?.dataset ?? {};
 
     // pan: middle button, space, hand tool
@@ -197,7 +198,7 @@ export function Canvas({ onToast }: { onToast: (s: string) => void }) {
     // A click on an existing object (not a frame body) selects it instead, so it can be moved or double-clicked.
     const creating = s.tool === 'sticky' || s.tool === 'text' || s.tool === 'shape' || s.tool === 'frame' || s.tool === 'doc';
     const hitEl = tgt.id && s.els[tgt.id] && s.els[tgt.id].type !== 'frame' ? tgt.id : tgt.frameTitle;
-    const onUi = !!(tgt.handle || tgt.end || tgt.dot);
+    const onUi = !!(tgt.handle || tgt.end || tgt.dot || tgt.wp || tgt.addwp);
     if (creating && !hitEl && !onUi) {
       if (s.tool === 'sticky') {
         const el = makeSticky(p.x, p.y, s.stickyColor);
@@ -250,6 +251,22 @@ export function Canvas({ onToast }: { onToast: (s: string) => void }) {
       if (!box0) return;
       const all = withAttached(ids);
       setD({ kind: 'resize', handle: tgt.handle as Handle, before: snapshot(all), orig: Object.fromEntries(ids.map((id) => [id, s.els[id]])), box0, others: snapOthers(new Set(all)) });
+      return;
+    }
+    if (tgt.wp || tgt.addwp) {
+      // drag a bend point, or drag a "+" dot to add a new bend point there
+      const id = s.selected[0];
+      const c = s.els[id];
+      if (!c || c.type !== 'connector') return;
+      const before = snapshot([id]);
+      const wps = [...(c.waypoints ?? [])];
+      let index: number;
+      if (tgt.addwp) {
+        index = Number(tgt.addwp);
+        wps.splice(index, 0, p);
+        live([{ ...c, waypoints: wps }]);
+      } else index = Number(tgt.wp);
+      setD({ kind: 'waypoint', id, index, before, added: !!tgt.addwp, moved: false, startS: { x: e.clientX, y: e.clientY } });
       return;
     }
     if (tgt.end) {
@@ -394,7 +411,7 @@ export function Canvas({ onToast }: { onToast: (s: string) => void }) {
           const o = d.orig[id];
           if (o.type === 'connector') {
             const mv = (end: End): End => (end.id && s.els[end.id] ? end : { ...end, x: end.x + dx, y: end.y + dy });
-            return { ...o, start: mv(o.start), end: mv(o.end) };
+            return { ...o, start: mv(o.start), end: mv(o.end), waypoints: o.waypoints?.map((w) => ({ x: w.x + dx, y: w.y + dy })) };
           }
           return { ...o, x: o.x + dx, y: o.y + dy };
         });
@@ -412,6 +429,27 @@ export function Canvas({ onToast }: { onToast: (s: string) => void }) {
         const end = endAt(p, s.els, s.camera.zoom, d.fromId ?? d.draft.start.id);
         setConnectHover(end.id ?? null);
         setD({ ...d, draft: { ...d.draft, end } });
+        return;
+      }
+      case 'waypoint': {
+        if (!d.moved && Math.hypot(e.clientX - d.startS.x, e.clientY - d.startS.y) < 3) return;
+        d.moved = true;
+        const c = s.els[d.id] as ConnectorEl;
+        if (!c) return;
+        const wps = [...(c.waypoints ?? [])];
+        // line up with the next node when close (hold ⌘/Ctrl to stop that)
+        const q = { ...p };
+        if (!(e.metaKey || e.ctrlKey)) {
+          const g = connectorGeom({ ...c, waypoints: undefined }, s.els);
+          const near = [d.index > 0 ? wps[d.index - 1] : g.start, d.index < wps.length - 1 ? wps[d.index + 1] : g.end];
+          const thr = 8 / s.camera.zoom;
+          for (const n of near) {
+            if (Math.abs(q.x - n.x) < thr) q.x = n.x;
+            if (Math.abs(q.y - n.y) < thr) q.y = n.y;
+          }
+        }
+        wps[d.index] = q;
+        live([{ ...c, waypoints: wps }]);
         return;
       }
       case 'endpoint': {
@@ -509,7 +547,7 @@ export function Canvas({ onToast }: { onToast: (s: string) => void }) {
       switch (o.type) {
         case 'connector': {
           const mv = (end: End): End => (end.id && s.els[end.id] ? end : { ...end, x: box.x + (end.x - b0.x) * sx, y: box.y + (end.y - b0.y) * sy });
-          return { ...o, start: mv(o.start), end: mv(o.end) };
+          return { ...o, start: mv(o.start), end: mv(o.end), waypoints: o.waypoints?.map((w) => ({ x: box.x + (w.x - b0.x) * sx, y: box.y + (w.y - b0.y) * sy })) };
         }
         case 'pen':
           return { ...o, x: nx, y: ny, w: nw, h: nh, points: o.points.map((v, i) => (i % 2 === 0 ? v * (nw / o.w) : v * (nh / o.h))) };
@@ -554,6 +592,10 @@ export function Canvas({ onToast }: { onToast: (s: string) => void }) {
         return;
       case 'endpoint':
         commitFrom(d.before);
+        return;
+      case 'waypoint':
+        if (d.moved) commitFrom(d.before);
+        else if (d.added && d.before[d.id]) live([d.before[d.id]!]); // a click on "+" without a drag adds nothing
         return;
       case 'marquee':
         select(get().selected);
@@ -638,6 +680,12 @@ export function Canvas({ onToast }: { onToast: (s: string) => void }) {
     if (s.tool === 'pen' || s.tool === 'highlighter' || s.tool === 'eraser' || s.tool === 'hand') return;
     // Pointer capture sends dblclick to the <svg> itself, so look up what is under the pointer.
     const under = document.elementFromPoint(e.clientX, e.clientY);
+    const wpEl = under?.closest('[data-wp]') as SVGElement | null;
+    if (wpEl && s.selected.length === 1) {
+      const i = Number(wpEl.dataset.wp);
+      updateEls([s.selected[0]], (c) => (c.type === 'connector' ? { waypoints: (c.waypoints ?? []).filter((_, k) => k !== i) } : null));
+      return;
+    }
     const t = under?.closest('[data-id],[data-frame-title]') as SVGElement | null;
     // on thin objects the resize handles cover the object: a handle means the selected object
     const onHandle = under?.closest('[data-handle]') && s.selected.length === 1 ? s.selected[0] : undefined;
@@ -805,11 +853,24 @@ export function Canvas({ onToast }: { onToast: (s: string) => void }) {
               </g>
             );
           })}
-          {single?.type === 'connector' && !d && (() => {
+          {single?.type === 'connector' && (!d || d.kind === 'waypoint') && (() => {
             const g = connectorGeom(single, els);
             return (
               <>
                 <path d={g.d} transform={`scale(${z}) translate(${-camera.x},${-camera.y})`} fill="none" stroke={stroke} strokeOpacity={0.35} strokeWidth={(single.strokeWidth + 6) / z} pointerEvents="none" />
+                {g.segMids.map((m, i) => {
+                  const pt = toScreen(m.x, m.y, camera);
+                  return (
+                    <g key={'add' + i} data-addwp={i} className="wp-add" style={{ cursor: 'grab' }}>
+                      <circle cx={pt.x} cy={pt.y} r={10} fill="transparent" />
+                      <circle cx={pt.x} cy={pt.y} r={4.5} fill="var(--panel)" stroke={stroke} strokeWidth={1.5} />
+                    </g>
+                  );
+                })}
+                {(single.waypoints ?? []).map((w, i) => {
+                  const pt = toScreen(w.x, w.y, camera);
+                  return <circle key={'wp' + i} data-wp={i} cx={pt.x} cy={pt.y} r={6} fill={stroke} stroke="var(--panel)" strokeWidth={2} style={{ cursor: 'move' }}><title>Drag to bend · double-click to remove</title></circle>;
+                })}
                 {(['start', 'end'] as const).map((w) => {
                   const pt = toScreen(g[w].x, g[w].y, camera);
                   const attached = !!single[w].id && !!els[single[w].id!];
