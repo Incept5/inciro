@@ -197,6 +197,8 @@ kbd { background: var(--panel-2); border: 1px solid var(--border); border-radius
   color: #1f1f1f; font-family: Arial, 'Helvetica Neue', Helvetica, sans-serif; font-size: 14.67px; line-height: 1.5;
   white-space: normal; word-break: break-word; overflow: hidden; color-scheme: light;
 }
+.doc-view { overflow: hidden;
+}
 .doc-body { outline: none; min-height: 22px; }
 .doc-body[contenteditable='true'] { cursor: text; user-select: text; -webkit-user-select: text; caret-color: #1f1f1f; }
 .doc-body > :first-child { margin-top: 0; }

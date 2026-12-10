@@ -4,6 +4,7 @@ import type { ConnectorEl, El, End, PenEl, Pt, Rect, Side, ShapeEl } from '../ty
 import { anchorPoint, boundsOf, connectorGeom, intersects, nearestSide, normRect, rectOf, SIDES, snapRect, unionRects, type Guide } from '../geometry';
 import { color, hasText, makeConnector, makeDoc, makeFrame, makeShape, makeSticky, makeText, measureText } from '../defaults';
 import { ElementView } from './ElementView';
+import { PAGE_W, scrollDoc } from './DocView';
 import { addImageFile, cloneEls, frameChildren, toScreen, toWorld, viewRect, zoomAt, withAttached } from '../actions';
 
 type Snap = Record<string, El | null>;
@@ -102,6 +103,12 @@ export function Canvas({ onToast }: { onToast: (s: string) => void }) {
       const r = svg.getBoundingClientRect();
       const sx = e.clientX - r.left, sy = e.clientY - r.top;
       const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1;
+      // two-finger scroll over a doc page scrolls its text, when the text is longer than the page
+      if (!e.ctrlKey && !e.metaKey && Math.abs(e.deltaY) >= Math.abs(e.deltaX)) {
+        const g = (e.target as Element).closest?.('g[data-id]') as SVGGElement | null;
+        const el = g?.dataset.id ? get().els[g.dataset.id] : undefined;
+        if (el?.type === 'doc' && scrollDoc(el, (e.deltaY * unit) / (get().camera.zoom * (el.w / PAGE_W)))) return;
+      }
       if (e.ctrlKey || e.metaKey) {
         const z = get().camera.zoom * Math.exp(-e.deltaY * unit * (e.ctrlKey && !e.metaKey ? 0.012 : 0.004));
         zoomAt(z, sx, sy);
@@ -704,7 +711,14 @@ export function Canvas({ onToast }: { onToast: (s: string) => void }) {
     if (el.type === 'frame') {
       if (t?.dataset.frameTitle) { setFrameEdit(id); select([id]); return; }
     }
-    if (hasText(el) || el.type === 'connector' || el.type === 'doc') { select([id]); set({ editingId: id }); return; }
+    if (el.type === 'doc') {
+      // remember where on the page you double-clicked, to put the caret there
+      const k = el.w / PAGE_W;
+      select([id]);
+      set({ docClick: { id, x: (p.x - el.x) / k, y: (p.y - el.y) / k }, editingId: id });
+      return;
+    }
+    if (hasText(el) || el.type === 'connector') { select([id]); set({ editingId: id }); return; }
     // objects without their own text (frame body, image, drawing): put a text box where you clicked
     const tx = makeText(p.x - 20, p.y);
     tx.w = 200;

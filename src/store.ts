@@ -29,6 +29,8 @@ export interface State {
   showMinimap: boolean;
   hoverId: string | null;
   theme: 'light' | 'dark';
+  docScroll: Record<string, number>; // how far each doc page is scrolled (page px, local only)
+  docClick: { id: string; x: number; y: number } | null; // where a doc was double-clicked (page px)
 }
 
 export const useStore = create<State>(() => ({
@@ -55,6 +57,8 @@ export const useStore = create<State>(() => ({
   showMinimap: false,
   hoverId: null,
   theme: (localStorage.getItem('inciro.theme') as 'light' | 'dark') || 'light',
+  docScroll: {},
+  docClick: null,
 }));
 
 export const get = useStore.getState;

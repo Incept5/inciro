@@ -11,7 +11,8 @@ import Collaboration from '@tiptap/extension-collaboration';
 import CollaborationCaret from '@tiptap/extension-collaboration-caret';
 import type { DocEl } from '../types';
 import { get, live, set, useStore } from '../store';
-import { toScreen } from '../actions';
+import { toScreen, zoomAt } from '../actions';
+import type { EditorView } from '@tiptap/pm/view';
 import { joinDoc, leaveDoc, type DocRoom } from '../collab';
 
 // An A4 page at 96 dpi. The page is laid out at this size and scaled to el.w.
@@ -72,63 +73,112 @@ export function sanitize(html: string): string {
 }
 
 // ---------- helpers ----------
-function pagesHeight(contentH: number) {
-  return Math.max(1, Math.ceil((contentH - 1) / PAGE_H)) * PAGE_H;
-}
 function isEmptyHtml(html: string) {
   return !html || !html.replace(/<[^>]*>/g, '').trim();
 }
 // Safari draws absolutely positioned HTML inside SVG in the wrong place, so there the caret has no name tag.
 const SAFARI = /^((?!chrome|chromium|android|crios|fxios).)*safari/i.test(navigator.userAgent);
 
+// ---------- scrolling ----------
+// A page keeps its size. Text longer than the page scrolls inside it (two-finger scroll over the page).
+// The scroll position is local to each person. Units are page pixels (an A4 page is 794 wide).
+const MARGIN = 96;
+const contentH = new Map<string, number>(); // doc id -> height of its text
+
+export function docScrollMax(el: DocEl): number {
+  const view = el.h / (el.w / PAGE_W) - 2 * MARGIN;
+  return Math.max(0, (contentH.get(el.id) ?? 0) - view);
+}
+
+/** Scroll a page by dy page pixels. Returns false when the page has nothing to scroll. */
+export function scrollDoc(el: DocEl, dy: number): boolean {
+  const max = docScrollMax(el);
+  if (max <= 0) return false;
+  const cur = get().docScroll[el.id] ?? 0;
+  const next = Math.max(0, Math.min(max, cur + dy));
+  if (next !== cur) set({ docScroll: { ...get().docScroll, [el.id]: next } });
+  return true;
+}
+
 // ---------- page on the board ----------
 // The page is laid out at A4 size (794 px wide) and scaled with an SVG transform, not a CSS one:
 // Safari puts CSS-transformed HTML inside SVG at the wrong place on the screen.
+// For the same reason the text scrolls with a negative margin, not a transform.
 export function DocView({ el, editing }: { el: DocEl; editing: boolean }) {
   const s = el.w / PAGE_W;
-  const pageH = el.h / s;
+  const h = el.h / s;
+  const viewH = h - 2 * MARGIN;
   const html = useMemo(() => sanitize(el.html), [el.html]);
-  const [liveH, setLiveH] = useState<number | null>(null);
+  const scroll = useStore((st) => st.docScroll[el.id] ?? 0);
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const [textH, setTextH] = useState(0);
+
+  // measure the text, so the scroll stops at its end
+  useLayoutEffect(() => {
+    const n = bodyRef.current;
+    if (!n) return;
+    const upd = () => {
+      const th = n.offsetHeight;
+      contentH.set(el.id, th);
+      setTextH(th);
+      const max = Math.max(0, th - viewH);
+      if ((get().docScroll[el.id] ?? 0) > max) set({ docScroll: { ...get().docScroll, [el.id]: max } });
+    };
+    upd();
+    const ro = new ResizeObserver(upd);
+    ro.observe(n);
+    return () => ro.disconnect();
+  }, [el.id, viewH, editing, html]);
 
   useLayoutEffect(() => {
-    if (!editing) { setLiveH(null); return; }
-    // zoom in so the page is readable while you write
+    if (!editing) return;
+    // zoom in so the page is readable while you write; keep the double-clicked point under the pointer
     const cam = get().camera;
     const vw = window.innerWidth;
     if (el.w * cam.zoom < 520) {
       const z = Math.min(4, Math.min(PAGE_W, vw - 160) / el.w);
-      set({ camera: { zoom: z, x: el.x + el.w / 2 - vw / 2 / z, y: el.y - 90 / z } });
+      const click = get().docClick;
+      if (click && click.id === el.id) {
+        const sp = toScreen(el.x + click.x * s, el.y + click.y * s, cam);
+        zoomAt(z, sp.x, sp.y);
+      } else {
+        set({ camera: { zoom: z, x: el.x + el.w / 2 - vw / 2 / z, y: el.y - 90 / z } });
+      }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editing]);
 
-  const h = editing ? Math.max(liveH ?? pageH, pageH) : pageH;
+  const over = textH > viewH + 1;
+  const thumbH = over ? Math.max(40, (viewH * viewH) / textH) : 0;
+  const thumbY = over ? MARGIN + (scroll / (textH - viewH)) * (viewH - thumbH) : 0;
   return (
     <g data-id={el.id} transform={`translate(${el.x},${el.y}) scale(${s})`}>
       <rect x={2} y={4} width={PAGE_W - 4} height={h - 2} fill="rgba(20,10,60,.18)" filter="url(#stickyShadow)" />
-      {/* the paper and the page breaks are SVG, not CSS: Safari does not always paint CSS backgrounds inside SVG */}
+      {/* the paper is SVG, not CSS: Safari does not always paint CSS backgrounds inside SVG */}
       <rect width={PAGE_W} height={h} fill="#ffffff" />
-      {Array.from({ length: Math.max(0, Math.round(h / PAGE_H) - 1) }, (_, i) => (
-        <rect key={i} y={(i + 1) * PAGE_H - 8} width={PAGE_W} height={8} fill="#e9e7f0" />
-      ))}
       <foreignObject width={PAGE_W} height={h} style={{ pointerEvents: editing ? 'auto' : 'none' }}>
-        <div className="doc-page" style={{ minHeight: h }}>
-          {editing ? (
-            <DocEditor el={el} html={html} onHeight={setLiveH} />
-          ) : isEmptyHtml(html) ? (
-            <div className="doc-body doc-empty">Double-click to write</div>
-          ) : (
-            <div className="doc-body" dangerouslySetInnerHTML={{ __html: html }} />
-          )}
+        <div className="doc-page" style={{ height: h }}>
+          <div className="doc-view" style={{ height: viewH }}>
+            <div ref={bodyRef} style={{ marginTop: -scroll }}>
+              {editing ? (
+                <DocEditor el={el} html={html} />
+              ) : isEmptyHtml(html) ? (
+                <div className="doc-body doc-empty">Double-click to write</div>
+              ) : (
+                <div className="doc-body" dangerouslySetInnerHTML={{ __html: html }} />
+              )}
+            </div>
+          </div>
         </div>
       </foreignObject>
+      {over && <rect x={PAGE_W - 16} y={thumbY} width={7} height={thumbH} rx={3.5} fill="rgba(29,22,64,.28)" style={{ pointerEvents: 'none' }} />}
       {!editing && <rect width={PAGE_W} height={h} fill="rgba(0,0,0,0)" />}
     </g>
   );
 }
 
 /** Joins the shared document for this page, then shows the editor once it has the latest text. */
-function DocEditor({ el, html, onHeight }: { el: DocEl; html: string; onHeight: (h: number) => void }) {
+function DocEditor({ el, html }: { el: DocEl; html: string }) {
   const room = useMemo(() => joinDoc(el.id), [el.id]);
   const [synced, setSynced] = useState(room.synced);
   useEffect(() => {
@@ -138,23 +188,33 @@ function DocEditor({ el, html, onHeight }: { el: DocEl; html: string; onHeight: 
     return () => { room.listeners.delete(f); leaveDoc(el.id); };
   }, [room, el.id]);
   if (!synced) return <div className="doc-body" style={{ opacity: 0.6 }} dangerouslySetInnerHTML={{ __html: html }} />;
-  return <LiveEditor el={el} room={room} html={html} onHeight={onHeight} />;
+  return <LiveEditor el={el} room={room} html={html} />;
 }
 
-function LiveEditor({ el, room, html, onHeight }: { el: DocEl; room: DocRoom; html: string; onHeight: (h: number) => void }) {
-  const wrap = useRef<HTMLDivElement>(null);
+/** Scroll the page so the caret stays inside it while you type. */
+function keepCaretVisible(view: EditorView, id: string) {
+  const el = get().els[id];
+  if (!el || el.type !== 'doc') return;
+  const box = view.dom.closest('.doc-view')?.getBoundingClientRect();
+  if (!box) return;
+  let c;
+  try { c = view.coordsAtPos(view.state.selection.head); } catch { return; }
+  const k = (box.height || 1) / (el.h / (el.w / PAGE_W) - 2 * MARGIN); // screen px per page px
+  const pad = 24 * k;
+  if (c.bottom > box.bottom - pad) scrollDoc(el, (c.bottom - box.bottom + pad) / k);
+  else if (c.top < box.top + pad) scrollDoc(el, (c.top - box.top - pad) / k);
+}
+
+function LiveEditor({ el, room, html }: { el: DocEl; room: DocRoom; html: string }) {
   const timer = useRef<number | null>(null);
   const me = useStore((s) => s.me);
-
-  const measure = () => pagesHeight((wrap.current?.offsetHeight ?? 0) + 2 * 96);
 
   /** Save the page as HTML on the board, so people who are not editing see it too. */
   const push = (ed: Editor) => {
     const cur = get().els[el.id];
     if (!cur || cur.type !== 'doc') return;
     const nextHtml = sanitize(ed.getHTML());
-    const nextH = measure() * (cur.w / PAGE_W);
-    if (nextHtml !== cur.html || Math.abs(nextH - cur.h) > 0.5) live([{ ...cur, html: nextHtml, h: nextH }]);
+    if (nextHtml !== cur.html) live([{ ...cur, html: nextHtml }]);
   };
 
   const editor = useEditor({
@@ -183,17 +243,28 @@ function LiveEditor({ el, room, html, onHeight }: { el: DocEl; room: DocRoom; ht
     ],
     editorProps: {
       attributes: { class: 'doc-body', spellcheck: 'true' },
-      // the board must not scroll: the page moves with the camera instead
-      handleScrollToSelection: () => true,
+      // the board must not scroll; the page scrolls its own text instead
+      handleScrollToSelection: (view) => { keepCaretVisible(view, el.id); return true; },
     },
     onCreate: ({ editor: ed }) => {
       if (room.seed && ed.isEmpty && !isEmptyHtml(html)) ed.commands.setContent(html);
       room.seed = false;
-      ed.commands.focus('end', { scrollIntoView: false });
-      setTimeout(() => onHeight(measure()), 0);
+      // put the caret where the page was double-clicked
+      const click = get().docClick;
+      set({ docClick: null });
+      let pos: number | null = null;
+      if (click && click.id === el.id) {
+        const cur = get().els[el.id];
+        if (cur) {
+          const sp = toScreen(cur.x + click.x * (cur.w / PAGE_W), cur.y + click.y * (cur.w / PAGE_W));
+          const r = document.querySelector('svg.canvas')?.getBoundingClientRect();
+          pos = ed.view.posAtCoords({ left: sp.x + (r?.left ?? 0), top: sp.y + (r?.top ?? 0) })?.pos ?? null;
+        }
+      }
+      if (pos != null) ed.chain().setTextSelection(pos).focus(undefined, { scrollIntoView: false }).run();
+      else ed.commands.focus('end', { scrollIntoView: false });
     },
     onUpdate: ({ editor: ed }) => {
-      setTimeout(() => onHeight(measure()), 0);
       if (timer.current) clearTimeout(timer.current);
       timer.current = window.setTimeout(() => push(ed), 400);
     },
@@ -216,7 +287,6 @@ function LiveEditor({ el, room, html, onHeight }: { el: DocEl; room: DocRoom; ht
 
   return (
     <div
-      ref={wrap}
       onPointerDown={(e) => e.stopPropagation()}
       onMouseDown={(e) => e.stopPropagation()}
       onDoubleClick={(e) => e.stopPropagation()}
