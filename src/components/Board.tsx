@@ -3,6 +3,7 @@ import { Minus, Plus, Map as MapIcon, Grid3x3, Magnet, Moon, Sun, Keyboard, Maxi
 import { useStore, get, set, setSender, applyRemote, flush, select, undo, redo, removeEls, setTool, setTheme, updateEls, putEls } from '../store';
 import type { El, Peer } from '../types';
 import { Canvas } from './Canvas';
+import { collabReconnect, onCollabMessage } from '../collab';
 import { Toolbar } from './Toolbar';
 import { SelectionToolbar } from './SelectionToolbar';
 import {
@@ -68,7 +69,9 @@ export function Board({ id, navigate }: { id: string; navigate: (p: string) => v
             else fitRect(allBounds(), 1);
           }
           document.title = `${m.meta.name} · Inciro`;
+          collabReconnect();
         } else if (m.t === 'ops') applyRemote(m.put, m.del);
+        else if (m.t === 'ysync' || m.t === 'yupd' || m.t === 'yaw' || m.t === 'ypeer') onCollabMessage(m);
         else if (m.t === 'join') set({ peers: { ...get().peers, [m.peer.id]: m.peer } });
         else if (m.t === 'leave') { const p = { ...get().peers }; delete p[m.id]; set({ peers: p }); }
         else if (m.t === 'cursor') { const p = get().peers[m.id]; if (p) set({ peers: { ...get().peers, [m.id]: { ...p, cursor: { x: m.x, y: m.y } } } }); }

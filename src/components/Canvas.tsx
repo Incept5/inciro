@@ -4,7 +4,6 @@ import type { ConnectorEl, El, End, PenEl, Pt, Rect, Side, ShapeEl } from '../ty
 import { anchorPoint, boundsOf, connectorGeom, intersects, nearestSide, normRect, rectOf, SIDES, snapRect, unionRects, type Guide } from '../geometry';
 import { color, hasText, makeConnector, makeDoc, makeFrame, makeShape, makeSticky, makeText, measureText } from '../defaults';
 import { ElementView } from './ElementView';
-import { DocToolbar } from './DocView';
 import { addImageFile, cloneEls, frameChildren, toScreen, toWorld, viewRect, zoomAt, withAttached } from '../actions';
 
 type Snap = Record<string, El | null>;
@@ -838,8 +837,6 @@ export function Canvas({ onToast }: { onToast: (s: string) => void }) {
           })()}
         </g>
       </svg>
-
-      {editingId && els[editingId]?.type === 'doc' && <DocToolbar id={editingId} />}
 
       {frameEdit && els[frameEdit] && els[frameEdit].type === 'frame' && (() => {
         const f = els[frameEdit] as Extract<El, { type: 'frame' }>;

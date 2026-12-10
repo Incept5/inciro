@@ -63,6 +63,8 @@ export const set = useStore.setState;
 // ---------- network ----------
 let sender: ((msg: unknown) => void) | null = null;
 export function setSender(fn: ((msg: unknown) => void) | null) { sender = fn; }
+/** Send a message on the board connection now (dropped when offline). */
+export function send(msg: unknown) { sender?.(msg); }
 
 let pendingPut: Record<string, El> = {};
 let pendingDel = new Set<string>();

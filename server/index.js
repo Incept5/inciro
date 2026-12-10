@@ -1,4 +1,5 @@
 // Inciro server: static files, email-link login for one domain, boards API, live sync over WebSocket.
+import * as Y from 'yjs';
 import http from 'node:http';
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
@@ -143,7 +144,7 @@ function getBoard(id) {
   if (loaded.has(id)) return loaded.get(id);
   if (!metas.has(id)) return null;
   const doc = JSON.parse(fs.readFileSync(path.join(boardsDir, id + '.json'), 'utf8'));
-  const b = { meta: doc.meta, elements: new Map(doc.elements.map((e) => [e.id, e])) };
+  const b = { meta: doc.meta, elements: new Map(doc.elements.map((e) => [e.id, e])), ydocs: new Map(), ysaved: doc.ydocs || {} };
   loaded.set(id, b);
   return b;
 }
@@ -151,7 +152,11 @@ async function saveBoard(id) {
   const b = loaded.get(id);
   if (!b) return;
   const elements = [...b.elements.values()];
-  const doc = { meta: b.meta, elements };
+  // shared text of doc pages (Yjs state), only for pages that still exist
+  const ydocs = {};
+  for (const [id, v] of Object.entries(b.ysaved || {})) if (b.elements.has(id)) ydocs[id] = v;
+  for (const [id, r] of b.ydocs || []) if (b.elements.has(id)) ydocs[id] = Buffer.from(Y.encodeStateAsUpdate(r.doc)).toString('base64');
+  const doc = { meta: b.meta, elements, ydocs };
   const tmp = path.join(boardsDir, `${id}.json.tmp`);
   await fsp.writeFile(tmp, JSON.stringify(doc));
   await fsp.rename(tmp, path.join(boardsDir, id + '.json'));
@@ -170,7 +175,7 @@ function createBoard(name, user, elements = []) {
   const id = newId();
   const now = Date.now();
   const meta = { id, name: name || 'Untitled board', createdAt: now, updatedAt: now, createdBy: user.email, updatedBy: user.email };
-  loaded.set(id, { meta, elements: new Map(elements.map((e) => [e.id, e])) });
+  loaded.set(id, { meta, elements: new Map(elements.map((e) => [e.id, e])), ydocs: new Map(), ysaved: {} });
   metas.set(id, { ...meta, count: elements.length, preview: preview(elements) });
   dirty.add(id);
   return meta;
@@ -377,6 +382,33 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
+// ---------- live co-editing of doc pages ----------
+// Each doc page has a Yjs document. The server merges every update, sends it on to the other
+// people who have the page open, and saves the state with the board.
+function yroom(board, id) {
+  let r = board.ydocs.get(id);
+  if (!r) {
+    const doc = new Y.Doc();
+    const saved = board.ysaved[id];
+    if (saved) { try { Y.applyUpdate(doc, Buffer.from(saved, 'base64')); } catch (e) { console.error('bad ydoc', id, e.message); } }
+    delete board.ysaved[id];
+    r = { doc, subs: new Set(), seeder: null };
+    board.ydocs.set(id, r);
+  }
+  return r;
+}
+function ysend(set, msg, except) {
+  const data = JSON.stringify(msg);
+  for (const c of set) if (c !== except && c.readyState === 1) c.send(data);
+}
+function yleave(board, id, ws) {
+  const r = board.ydocs.get(id);
+  if (!r) return;
+  r.subs.delete(ws);
+  if (r.seeder === ws) r.seeder = null;
+  ws.ydocs?.delete(id);
+}
+
 // ---------- live sync ----------
 const rooms = new Map(); // boardId -> Set<ws>
 const wss = new WebSocketServer({ noServer: true, maxPayload: 8e6 });
@@ -424,6 +456,35 @@ server.on('upgrade', (req, socket, head) => {
         board.meta.updatedBy = user.email;
         dirty.add(boardId);
         broadcast(boardId, { t: 'ops', put, del, from: ws.peerId }, ws);
+      } else if (msg.t === 'yjoin' && typeof msg.id === 'string') {
+        if (!board.elements.has(msg.id)) return;
+        const r = yroom(board, msg.id);
+        r.subs.add(ws);
+        (ws.ydocs ||= new Set()).add(msg.id);
+        let sv;
+        try { sv = msg.sv ? Buffer.from(msg.sv, 'base64') : undefined; } catch { sv = undefined; }
+        const empty = r.doc.getXmlFragment('default').length === 0;
+        // one person fills an empty page from its saved HTML; the others wait for that update
+        const seed = empty && (!r.seeder || !r.subs.has(r.seeder));
+        if (seed) r.seeder = ws;
+        ws.send(JSON.stringify({
+          t: 'ysync', id: msg.id, seed,
+          u: Buffer.from(Y.encodeStateAsUpdate(r.doc, sv)).toString('base64'),
+          sv: Buffer.from(Y.encodeStateVector(r.doc)).toString('base64'),
+        }));
+        ysend(r.subs, { t: 'ypeer', id: msg.id }, ws);
+      } else if (msg.t === 'yupd' && typeof msg.id === 'string' && typeof msg.u === 'string') {
+        const r = board.ydocs.get(msg.id);
+        if (!r || !r.subs.has(ws)) return;
+        try { Y.applyUpdate(r.doc, Buffer.from(msg.u, 'base64')); } catch (e) { console.error('bad yupd', e.message); return; }
+        if (r.seeder === ws) r.seeder = null;
+        dirty.add(boardId);
+        ysend(r.subs, { t: 'yupd', id: msg.id, u: msg.u }, ws);
+      } else if (msg.t === 'yaw' && typeof msg.id === 'string' && typeof msg.u === 'string') {
+        const r = board.ydocs.get(msg.id);
+        if (r && r.subs.has(ws)) ysend(r.subs, { t: 'yaw', id: msg.id, u: msg.u }, ws);
+      } else if (msg.t === 'yleave' && typeof msg.id === 'string') {
+        yleave(board, msg.id, ws);
       } else if (msg.t === 'cursor') {
         ws.cursor = { x: +msg.x || 0, y: +msg.y || 0 };
         broadcast(boardId, { t: 'cursor', id: ws.peerId, x: ws.cursor.x, y: ws.cursor.y }, ws);
@@ -432,6 +493,8 @@ server.on('upgrade', (req, socket, head) => {
       }
     });
     ws.on('close', () => {
+      const board = getBoard(boardId);
+      if (board) for (const id of [...(ws.ydocs || [])]) yleave(board, id, ws);
       room.delete(ws);
       if (!room.size) rooms.delete(boardId);
       broadcast(boardId, { t: 'leave', id: ws.peerId });

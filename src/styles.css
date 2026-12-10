@@ -193,8 +193,7 @@ kbd { background: var(--panel-2); border: 1px solid var(--border); border-radius
 
 /* ---------- doc (A4 page) ---------- */
 .doc-page {
-  width: 794px; transform-origin: 0 0; box-sizing: border-box; padding: 96px;
-  background: #ffffff repeating-linear-gradient(to bottom, transparent 0 1115px, #e9e7f0 1115px 1123px);
+  width: 794px; box-sizing: border-box; padding: 96px;
   color: #1f1f1f; font-family: Arial, 'Helvetica Neue', Helvetica, sans-serif; font-size: 14.67px; line-height: 1.5;
   white-space: normal; word-break: break-word; overflow: hidden; color-scheme: light;
 }
@@ -235,3 +234,12 @@ kbd { background: var(--panel-2); border: 1px solid var(--border); border-radius
 .doc-sample.p { font-size: 13px; }
 .doc-done { margin-left: 4px; height: 30px; padding: 0 12px; border: 0; border-radius: 6px; background: var(--accent); color: var(--accent-ink); font-size: 13px; font-weight: 600; cursor: pointer; }
 .doc-done:hover { background: var(--accent-hover); }
+
+.doc-body.ProseMirror { position: static !important; white-space: pre-wrap; word-break: normal; overflow-wrap: break-word; }
+.doc-body li > p { margin: 0; }
+.collab-caret { border-left: 2px solid; margin-left: -1px; margin-right: -1px; pointer-events: none; word-break: normal; }
+.collab-caret.tagged { position: relative; }
+.collab-caret-label {
+  position: absolute; left: -2px; bottom: 100%; font-size: 12px; font-weight: 600; line-height: 1.3; color: #fff;
+  padding: 1px 5px; border-radius: 4px 4px 4px 0; white-space: nowrap; user-select: none; font-style: normal;
+}
