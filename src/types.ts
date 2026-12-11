@@ -133,6 +133,10 @@ export interface BoardMeta {
   updatedAt: number;
   createdBy: string;
   updatedBy?: string;
+  owner: string; // the only person who can rename, share, archive or delete it
+  visibility: 'team' | 'private'; // team: everyone who can sign in. private: the owner and members
+  members: string[]; // emails that can open a private board
+  archived: boolean; // hidden from the main list; still opens
   count?: number;
   preview?: [number, number, number, number, string][];
 }

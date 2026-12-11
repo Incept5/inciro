@@ -62,19 +62,25 @@ try {
 
   // sign in with the restored secret, as the server itself would
   const secret = fs.readFileSync(path.join(dataDir, 'secret'), 'utf8').trim();
-  const body = Buffer.from(JSON.stringify({ e: 'backup-check@incept5.com', iat: Date.now() })).toString('base64url');
-  const cookie = `inciro_session=${body}.${crypto.createHmac('sha256', secret).update(body).digest('base64url')}`;
+  // each board is opened as its owner, because a private board opens only for its owner and members
+  const cookieFor = (email) => {
+    const body = Buffer.from(JSON.stringify({ e: email, iat: Date.now() })).toString('base64url');
+    return `inciro_session=${body}.${crypto.createHmac('sha256', secret).update(body).digest('base64url')}`;
+  };
+  const ownerOf = (doc) => doc.meta.owner || doc.meta.createdBy || 'backup-check@incept5.com';
 
-  const list = await fetch(base + '/api/boards', { headers: { cookie } }).then((r) => {
-    if (!r.ok) throw new Error(`board list: HTTP ${r.status} (is the session secret in the backup?)`);
-    return r.json();
-  });
-  const listed = new Set(list.map((b) => b.id));
-  for (const id of Object.keys(files)) if (!listed.has(id)) problems.push(`board ${id} is missing from the restored board list`);
+  for (const owner of new Set(Object.values(files).map(ownerOf))) {
+    const list = await fetch(base + '/api/boards', { headers: { cookie: cookieFor(owner) } }).then((r) => {
+      if (!r.ok) throw new Error(`board list: HTTP ${r.status} (is the session secret in the backup?)`);
+      return r.json();
+    });
+    const listed = new Set(list.map((b) => b.id));
+    for (const [id, doc] of Object.entries(files)) if (ownerOf(doc) === owner && !listed.has(id)) problems.push(`board ${id} is missing from the restored board list`);
+  }
 
   for (const [id, doc] of Object.entries(files)) {
     const got = await new Promise((resolve) => {
-      const ws = new WebSocket(`ws://127.0.0.1:${PORT}/ws?board=${encodeURIComponent(id)}`, { headers: { cookie } });
+      const ws = new WebSocket(`ws://127.0.0.1:${PORT}/ws?board=${encodeURIComponent(id)}`, { headers: { cookie: cookieFor(ownerOf(doc)) } });
       const t = setTimeout(() => { ws.close(); resolve(null); }, 10000);
       ws.onmessage = (ev) => {
         const m = JSON.parse(ev.data);

@@ -293,3 +293,51 @@ kbd { background: var(--panel-2); border: 1px solid var(--border); border-radius
 .embed-help b.ok { color: #1d7a45; }
 .embed-help b.no { color: #b4302c; }
 .embed-note { font-style: italic; }
+
+/* ---------- board settings, private boards, archive ---------- */
+.btn[disabled] { opacity: 0.45; cursor: not-allowed; }
+.btn.sm { height: 28px; padding: 0 10px; font-size: 13px; }
+.btn.ghost.danger-text { color: #d93a3f; }
+.modal.bs { width: min(520px, 94vw); }
+.bs-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
+.bs-head h3 { margin: 0; }
+.bs-note { background: var(--hover); border-radius: 8px; padding: 8px 12px; font-size: 13px; color: var(--text-2); margin: 8px 0 4px; }
+.bs-label { display: block; font-size: 13px; font-weight: 600; color: var(--text-2); margin: 16px 0 6px; }
+.bs-input {
+  width: 100%; box-sizing: border-box; height: 36px; padding: 0 10px; font: inherit; font-size: 14px; color: var(--text);
+  background: var(--panel); border: 1.5px solid var(--border); border-radius: 8px; outline: none;
+}
+.bs-input:focus { border-color: var(--accent); }
+.bs-input:disabled { opacity: 0.7; }
+.bs-vis { display: flex; flex-direction: column; gap: 8px; }
+.bs-vis button {
+  display: flex; align-items: flex-start; gap: 12px; text-align: left; padding: 10px 12px; border-radius: 10px; cursor: pointer;
+  background: var(--panel); color: var(--text); border: 1.5px solid var(--border); font: inherit;
+}
+.bs-vis button svg { margin-top: 2px; flex: none; color: var(--text-2); }
+.bs-vis button span { display: flex; flex-direction: column; gap: 2px; font-size: 14px; }
+.bs-vis button small { color: var(--text-3); font-size: 12.5px; }
+.bs-vis button.on { border-color: var(--accent); background: var(--hover); }
+.bs-vis button.on svg { color: var(--accent); }
+.bs-vis button:disabled { cursor: default; }
+.bs-vis button:disabled:not(.on) { opacity: 0.55; }
+.bs-people { margin-top: 12px; border: 1px solid var(--border); border-radius: 10px; padding: 6px 10px 10px; max-height: 260px; overflow: auto; }
+.bs-person { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 7px 0; font-size: 14px; border-bottom: 1px solid var(--border); }
+.bs-role { color: var(--text-3); font-size: 12.5px; }
+.bs-remove { background: none; border: 0; color: #d93a3f; cursor: pointer; font: inherit; font-size: 13px; padding: 2px 6px; border-radius: 6px; }
+.bs-remove:hover { background: var(--hover); }
+.bs-add { display: flex; gap: 8px; margin-top: 10px; }
+.bs-err { color: #d93a3f; font-size: 13px; margin-top: 10px; }
+.bs-foot { display: flex; gap: 8px; margin-top: 22px; flex-wrap: wrap; }
+.dash-tabs { display: flex; gap: 4px; margin: 0 0 16px; border-bottom: 1px solid var(--border); }
+.dash-tabs button {
+  background: none; border: 0; font: inherit; font-size: 14px; font-weight: 600; color: var(--text-3); padding: 8px 12px;
+  cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -1px;
+}
+.dash-tabs button.on { color: var(--text); border-bottom-color: var(--accent); }
+.card .title .lock { margin-right: 6px; vertical-align: -1px; color: var(--text-2); }
+.dash .toast { position: fixed; }
+.archived-banner {
+  position: absolute; top: 72px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 10px;
+  padding: 8px 10px 8px 14px; font-size: 14px; background: #fff4dc; color: #6b4700; z-index: 20;
+}

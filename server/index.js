@@ -130,8 +130,33 @@ for (const f of fs.readdirSync(boardsDir)) {
   if (!f.endsWith('.json')) continue;
   try {
     const doc = JSON.parse(fs.readFileSync(path.join(boardsDir, f), 'utf8'));
+    normMeta(doc.meta);
     metas.set(doc.meta.id, { ...doc.meta, count: doc.elements.length, preview: preview(doc.elements) });
   } catch (e) { console.error('bad board file', f, e.message); }
+}
+
+// ---------- access ----------
+// owner: the creator, unless set. visibility 'team': everyone who can sign in. 'private': the owner and members.
+function normMeta(meta) {
+  meta.owner ||= meta.createdBy;
+  meta.visibility = meta.visibility === 'private' ? 'private' : 'team';
+  meta.members = Array.isArray(meta.members) ? meta.members : [];
+  meta.archived = !!meta.archived;
+  return meta;
+}
+const isOwner = (meta, email) => !!email && meta.owner === email;
+function canAccess(meta, email) {
+  if (!email) return false;
+  return meta.visibility !== 'private' || meta.owner === email || meta.members.includes(email);
+}
+/** Close the live connections of people who can no longer open the board. */
+function kickLostAccess(id, meta) {
+  for (const c of rooms.get(id) ?? []) {
+    if (!canAccess(meta, c.user.email)) {
+      try { c.send(JSON.stringify({ t: 'noaccess' })); } catch {}
+      c.close(4403, 'no access');
+    }
+  }
 }
 
 function preview(elements) {
@@ -145,7 +170,7 @@ function getBoard(id) {
   if (loaded.has(id)) return loaded.get(id);
   if (!metas.has(id)) return null;
   const doc = JSON.parse(fs.readFileSync(path.join(boardsDir, id + '.json'), 'utf8'));
-  const b = { meta: doc.meta, elements: new Map(doc.elements.map((e) => [e.id, e])), ydocs: new Map(), ysaved: doc.ydocs || {} };
+  const b = { meta: normMeta(doc.meta), elements: new Map(doc.elements.map((e) => [e.id, e])), ydocs: new Map(), ysaved: doc.ydocs || {} };
   loaded.set(id, b);
   return b;
 }
@@ -172,10 +197,13 @@ setInterval(async () => {
 
 function newId() { return crypto.randomBytes(9).toString('base64url'); }
 
-function createBoard(name, user, elements = []) {
+function createBoard(name, user, elements = [], access = {}) {
   const id = newId();
   const now = Date.now();
-  const meta = { id, name: name || 'Untitled board', createdAt: now, updatedAt: now, createdBy: user.email, updatedBy: user.email };
+  const meta = normMeta({
+    id, name: name || 'Untitled board', createdAt: now, updatedAt: now, createdBy: user.email, updatedBy: user.email,
+    owner: user.email, visibility: access.visibility, members: access.members,
+  });
   loaded.set(id, { meta, elements: new Map(elements.map((e) => [e.id, e])), ydocs: new Map(), ysaved: {} });
   metas.set(id, { ...meta, count: elements.length, preview: preview(elements) });
   dirty.add(id);
@@ -320,29 +348,46 @@ const server = http.createServer(async (req, res) => {
     if (p === '/api/me') return send(res, 200, user);
 
     if (p === '/api/boards' && req.method === 'GET') {
-      const list = [...metas.values()].sort((a, b) => b.updatedAt - a.updatedAt);
+      const list = [...metas.values()].filter((m) => canAccess(m, user.email)).sort((a, b) => b.updatedAt - a.updatedAt);
       return send(res, 200, list);
     }
     if (p === '/api/boards' && req.method === 'POST') {
       const body = await readJson(req);
-      const meta = createBoard(String(body.name || '').slice(0, 120), user);
+      const meta = createBoard(String(body.name || '').slice(0, 120), user, [], { visibility: body.visibility });
       return send(res, 200, meta);
     }
     let m = p.match(/^\/api\/boards\/([\w-]+)$/);
     if (m) {
       const id = m[1];
       const b = getBoard(id);
-      if (!b) return send(res, 404, { error: 'not found' });
+      // a board you cannot open looks the same as one that does not exist
+      if (!b || !canAccess(b.meta, user.email)) return send(res, 404, { error: 'not found' });
       if (req.method === 'GET') return send(res, 200, { meta: b.meta, elements: [...b.elements.values()] });
+      if ((req.method === 'PATCH' || req.method === 'DELETE') && !isOwner(b.meta, user.email)) {
+        return send(res, 403, { error: `Only the owner (${b.meta.owner}) can change or delete this board.` });
+      }
       if (req.method === 'PATCH') {
         const body = await readJson(req);
-        if (typeof body.name === 'string') b.meta.name = body.name.slice(0, 120) || 'Untitled board';
+        if (typeof body.name === 'string') b.meta.name = body.name.trim().slice(0, 120) || 'Untitled board';
+        if (body.visibility === 'team' || body.visibility === 'private') b.meta.visibility = body.visibility;
+        if (Array.isArray(body.members)) {
+          const emails = body.members.map((e) => String(e).trim().toLowerCase()).filter((e) => /^[^@\s]+@[^@\s]+$/.test(e));
+          const bad = emails.find((e) => !e.endsWith('@' + ALLOWED_DOMAIN));
+          if (bad) return send(res, 400, { error: `Only @${ALLOWED_DOMAIN} emails can sign in, so ${bad} cannot be added.` });
+          b.meta.members = [...new Set(emails)].filter((e) => e !== b.meta.owner).slice(0, 200);
+        }
+        if (typeof body.archived === 'boolean') b.meta.archived = body.archived;
         b.meta.updatedAt = Date.now();
         dirty.add(id);
+        metas.set(id, { ...metas.get(id), ...b.meta });
         broadcast(id, { t: 'meta', meta: b.meta });
+        kickLostAccess(id, b.meta);
         return send(res, 200, b.meta);
       }
       if (req.method === 'DELETE') {
+        // the person must type the board name: the server checks it too, so a stray request cannot delete
+        const body = await readJson(req).catch(() => ({}));
+        if (String(body.confirm ?? '').trim() !== b.meta.name.trim()) return send(res, 400, { error: 'Type the board name to delete it.' });
         metas.delete(id); loaded.delete(id); dirty.delete(id);
         await fsp.rename(path.join(boardsDir, id + '.json'), path.join(boardsDir, id + '.json.deleted')).catch(() => {});
         broadcast(id, { t: 'deleted' });
@@ -352,8 +397,10 @@ const server = http.createServer(async (req, res) => {
     m = p.match(/^\/api\/boards\/([\w-]+)\/duplicate$/);
     if (m && req.method === 'POST') {
       const b = getBoard(m[1]);
-      if (!b) return send(res, 404, { error: 'not found' });
-      const meta = createBoard(b.meta.name + ' (copy)', user, structuredClone([...b.elements.values()]));
+      if (!b || !canAccess(b.meta, user.email)) return send(res, 404, { error: 'not found' });
+      // the copy belongs to you, and is shared with the same people as the original
+      const members = b.meta.visibility === 'private' ? [...b.meta.members, b.meta.owner].filter((e) => e !== user.email) : [];
+      const meta = createBoard(b.meta.name + ' (copy)', user, structuredClone([...b.elements.values()]), { visibility: b.meta.visibility, members });
       return send(res, 200, meta);
     }
 
@@ -436,7 +483,8 @@ server.on('upgrade', (req, socket, head) => {
   const url = new URL(req.url, 'http://x');
   const user = authUser(req);
   const boardId = url.searchParams.get('board') || '';
-  if (url.pathname !== '/ws' || !user || !getBoard(boardId)) {
+  const target = url.pathname === '/ws' && user ? getBoard(boardId) : null;
+  if (!target || !canAccess(target.meta, user.email)) {
     socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n');
     return socket.destroy();
   }

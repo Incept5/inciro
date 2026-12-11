@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { BoardSettings } from './BoardSettings';
 import { addEmbed, normalizeUrl, openEmbed } from './EmbedView';
-import { Minus, Plus, Map as MapIcon, Grid3x3, Magnet, Moon, Sun, Keyboard, Maximize, ChevronDown, Link2, LayoutDashboard, LogOut, Copy as CopyIcon } from 'lucide-react';
+import { Minus, Plus, Map as MapIcon, Grid3x3, Magnet, Moon, Sun, Keyboard, Maximize, ChevronDown, Link2, LayoutDashboard, LogOut, Copy as CopyIcon , Lock, Settings, Archive, ArchiveRestore } from 'lucide-react';
 import { useStore, get, set, setSender, applyRemote, flush, select, undo, redo, removeEls, setTool, setTheme, updateEls, putEls } from '../store';
 import type { El, Peer } from '../types';
 import { Canvas } from './Canvas';
@@ -50,6 +51,7 @@ export function Board({ id, navigate }: { id: string; navigate: (p: string) => v
     let first = true;
     set({ boardId: id, els: {}, selected: [], editingId: null, undoStack: [], redoStack: [], peers: {}, status: 'connecting', meta: null });
 
+    const leave = (msg: string) => { closed = true; sessionStorage.setItem('inciro.flash', msg); ws?.close(); navigate('/'); };
     const connect = () => {
       const proto = location.protocol === 'https:' ? 'wss' : 'ws';
       ws = new WebSocket(`${proto}://${location.host}/ws?board=${encodeURIComponent(id)}`);
@@ -78,12 +80,21 @@ export function Board({ id, navigate }: { id: string; navigate: (p: string) => v
         else if (m.t === 'cursor') { const p = get().peers[m.id]; if (p) set({ peers: { ...get().peers, [m.id]: { ...p, cursor: { x: m.x, y: m.y } } } }); }
         else if (m.t === 'sel') { const p = get().peers[m.id]; if (p) set({ peers: { ...get().peers, [m.id]: { ...p, sel: m.ids } } }); }
         else if (m.t === 'meta') { set({ meta: m.meta }); document.title = `${m.meta.name} · Inciro`; }
-        else if (m.t === 'deleted') { onToast('This board was deleted.'); navigate('/'); }
+        else if (m.t === 'deleted') { leave('This board was deleted.'); }
+        else if (m.t === 'noaccess') { leave('The owner made this board private. You no longer have access.'); }
       };
       ws.onclose = (ev) => {
         setSender(null);
         if (closed) return;
         set({ status: 'offline' });
+        if (ev.code === 4403) return;
+        if (retry === 0 && ev.code === 1006) {
+          // refused: the board is private or does not exist (or the session ended)
+          fetch(`/api/boards/${encodeURIComponent(id)}`).then((r) => {
+            if (r.status === 401) location.href = '/login?next=' + encodeURIComponent(location.pathname);
+            else if (r.status === 404) leave('This board is private, or it does not exist. Ask its owner for access.');
+          });
+        }
         if (ev.code === 1006 && retry > 3) {
           // maybe the session ended: check and send to login
           fetch('/api/me').then((r) => { if (r.status === 401) location.href = '/login?next=' + encodeURIComponent(location.pathname); });
@@ -218,6 +229,8 @@ export function Board({ id, navigate }: { id: string; navigate: (p: string) => v
     return () => window.removeEventListener('pointerdown', h);
   }, []);
 
+  const owner = !!meta && me?.email === meta.owner;
+  const [settings, setSettings] = useState(false);
   const rename = async (name: string) => {
     setRenaming(false);
     name = name.trim();
@@ -244,14 +257,18 @@ export function Board({ id, navigate }: { id: string; navigate: (p: string) => v
             onKeyDown={(e) => { if (e.key === 'Enter') rename((e.target as HTMLInputElement).value); if (e.key === 'Escape') setRenaming(false); }}
             onBlur={(e) => rename(e.target.value)} />
         ) : (
-          <button className="board-name" onClick={() => setRenaming(true)} title="Rename board">{meta?.name ?? 'Loading…'}</button>
+          <button className="board-name" onClick={() => (owner ? setRenaming(true) : setSettings(true))} title={owner ? 'Rename board' : `Owned by ${meta?.owner ?? ''}`}>
+            {meta?.visibility === 'private' && <Lock size={13} style={{ marginRight: 5, verticalAlign: -1 }} />}
+            {meta?.name ?? 'Loading…'}
+          </button>
         )}
         <div style={{ position: 'relative' }}>
           <button className="icon-btn sm" onPointerDown={(e) => e.stopPropagation()} onClick={() => setMenu(menu === 'board' ? null : 'board')}><ChevronDown size={18} /></button>
           {menu === 'board' && (
             <div className="menu" style={{ top: 42, left: 0 }} onPointerDown={(e) => e.stopPropagation()}>
               <button onClick={() => { setMenu(null); navigate('/'); }}><LayoutDashboard size={16} /> All boards</button>
-              <button onClick={() => { setMenu(null); setRenaming(true); }}>Rename board</button>
+              {owner && <button onClick={() => { setMenu(null); setRenaming(true); }}>Rename board</button>}
+              <button onClick={() => { setMenu(null); setSettings(true); }}><Settings size={16} /> Board settings</button>
               <button onClick={async () => {
                 setMenu(null);
                 const r = await fetch(`/api/boards/${id}/duplicate`, { method: 'POST' });
@@ -278,10 +295,26 @@ export function Board({ id, navigate }: { id: string; navigate: (p: string) => v
         <button className="icon-btn sm" title={theme === 'dark' ? 'Light theme' : 'Dark theme'} onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}>
           {theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}
         </button>
-        <button className="btn" onClick={() => { navigator.clipboard.writeText(location.href); onToast('Board link copied. Anyone with an @incept5.com email can open it.'); }}>
-          <Link2 size={16} /> Share
+        <button className="btn" onClick={() => setSettings(true)} title={meta?.visibility === 'private' ? 'Private board' : 'Everyone at incept5.com can open it'}>
+          {meta?.visibility === 'private' ? <Lock size={16} /> : <Link2 size={16} />} Share
         </button>
       </div>
+
+      {meta?.archived && (
+        <div className="panel archived-banner" onPointerDown={(e) => e.stopPropagation()}>
+          <Archive size={16} /> This board is archived. It is hidden from the board list.
+          {owner && <button className="btn ghost sm" onClick={async () => {
+            const r = await fetch(`/api/boards/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ archived: false }) });
+            if (r.ok) set({ meta: await r.json() });
+          }}><ArchiveRestore size={15} /> Restore</button>}
+        </div>
+      )}
+
+      {settings && meta && (
+        <BoardSettings meta={meta} me={me?.email} onToast={onToast} onClose={() => setSettings(false)}
+          onChange={(m) => { set({ meta: m }); document.title = `${m.name} · Inciro`; }}
+          onDeleted={() => navigate('/')} />
+      )}
 
       <Toolbar onToast={onToast} />
       <SelectionToolbar />

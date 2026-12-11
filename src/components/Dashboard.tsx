@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Plus, MoreHorizontal, Moon, Sun, LogOut, Search } from 'lucide-react';
+import { Plus, MoreHorizontal, Moon, Sun, LogOut, Search, Lock } from 'lucide-react';
+import { BoardSettings } from './BoardSettings';
 import type { BoardMeta, User } from '../types';
 import { useStore, setTheme } from '../store';
 
@@ -31,11 +32,23 @@ export function Dashboard({ navigate, me }: { navigate: (p: string) => void; me:
   const [boards, setBoards] = useState<BoardMeta[] | null>(null);
   const [q, setQ] = useState('');
   const [menu, setMenu] = useState<string | null>(null);
-  const [confirm, setConfirm] = useState<BoardMeta | null>(null);
+  const [settings, setSettings] = useState<(BoardMeta & { _delete?: boolean }) | null>(null);
+  const [tab, setTab] = useState<'active' | 'archived'>('active');
+  const [toast, setToast] = useState('');
+  const onToast = (t: string) => { setToast(t); window.setTimeout(() => setToast(''), 2600); };
+  const mine = (b: BoardMeta) => !!me && b.owner === me.email;
+  const setArchived = async (b: BoardMeta, archived: boolean) => {
+    const r = await fetch(`/api/boards/${b.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ archived }) });
+    if (r.ok) { onToast(archived ? `“${b.name}” is archived.` : `“${b.name}” is back in the list.`); load(); }
+  };
   const theme = useStore((s) => s.theme);
 
   const load = () => fetch('/api/boards').then((r) => r.json()).then(setBoards);
-  useEffect(() => { load(); document.title = 'Inciro'; }, []);
+  useEffect(() => {
+    load(); document.title = 'Inciro';
+    const flash = sessionStorage.getItem('inciro.flash');
+    if (flash) { sessionStorage.removeItem('inciro.flash'); setToast(flash); window.setTimeout(() => setToast(''), 5000); }
+  }, []);
   useEffect(() => {
     const h = () => setMenu(null);
     window.addEventListener('pointerdown', h);
@@ -48,7 +61,8 @@ export function Dashboard({ navigate, me }: { navigate: (p: string) => void; me:
     navigate('/b/' + m.id);
   };
 
-  const list = (boards ?? []).filter((b) => b.name.toLowerCase().includes(q.toLowerCase()));
+  const archivedCount = (boards ?? []).filter((b) => b.archived).length;
+  const list = (boards ?? []).filter((b) => !!b.archived === (tab === 'archived') && b.name.toLowerCase().includes(q.toLowerCase()));
 
   return (
     <div className="dash">
@@ -65,7 +79,11 @@ export function Dashboard({ navigate, me }: { navigate: (p: string) => void; me:
       </div>
       <div className="dash-main">
         <h1>Boards</h1>
-        <p className="sub">Everyone with an @incept5.com email can see and edit these boards.</p>
+        <p className="sub">Boards are open to everyone at incept5.com, unless the owner makes them private <Lock size={13} style={{ verticalAlign: -1 }} />.</p>
+        <div className="dash-tabs">
+          <button className={tab === 'active' ? 'on' : ''} onClick={() => setTab('active')}>Boards</button>
+          <button className={tab === 'archived' ? 'on' : ''} onClick={() => setTab('archived')}>Archived{archivedCount ? ` (${archivedCount})` : ''}</button>
+        </div>
         <div className="dash-actions">
           <button className="btn" onClick={create}><Plus size={16} /> New board</button>
           <div style={{ position: 'relative' }}>
@@ -75,21 +93,29 @@ export function Dashboard({ navigate, me }: { navigate: (p: string) => void; me:
         </div>
         {boards === null ? <div className="empty">Loading…</div> : (
           <div className="cards">
-            <div className="card new" onClick={create}><div style={{ textAlign: 'center' }}><Plus size={28} /><div>New board</div></div></div>
+            {tab === 'archived' && !list.length && <div className="empty">No archived boards. The owner of a board can archive it from its ⋯ menu.</div>}
+            {tab === 'active' && <div className="card new" onClick={create}><div style={{ textAlign: 'center' }}><Plus size={28} /><div>New board</div></div></div>}
             {list.map((b) => (
               <div key={b.id} className="card" onClick={() => navigate('/b/' + b.id)}>
                 <Thumb b={b} />
                 <div className="info">
-                  <div className="title">{b.name}</div>
+                  <div className="title">{b.visibility === 'private' && <Lock size={13} className="lock" />}{b.name}</div>
                   <div className="meta">Changed {ago(b.updatedAt)}{b.updatedBy ? ` by ${b.updatedBy.split('@')[0]}` : ''}</div>
+                  <div className="meta">{mine(b) ? 'Owned by you' : `Owner: ${b.owner.split('@')[0]}`}{b.visibility === 'private' ? ` · Private, ${b.members.length + 1} ${b.members.length ? 'people' : 'person'}` : ''}</div>
                 </div>
                 <button className="icon-btn sm more" onPointerDown={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); setMenu(menu === b.id ? null : b.id); }}><MoreHorizontal size={16} /></button>
                 {menu === b.id && (
                   <div className="menu" style={{ top: 44, right: 8 }} onPointerDown={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()}>
                     <button onClick={() => window.open('/b/' + b.id, '_blank')}>Open in new tab</button>
                     <button onClick={async () => { setMenu(null); await fetch(`/api/boards/${b.id}/duplicate`, { method: 'POST' }); load(); }}>Duplicate</button>
-                    <div className="msep" />
-                    <button className="danger" onClick={() => { setMenu(null); setConfirm(b); }}>Delete</button>
+                    <button onClick={() => { setMenu(null); setSettings(b); }}>{mine(b) ? 'Settings and sharing' : 'Who can open it'}</button>
+                    {mine(b) && (
+                      <>
+                        <button onClick={() => { setMenu(null); setArchived(b, !b.archived); }}>{b.archived ? 'Restore from archive' : 'Archive'}</button>
+                        <div className="msep" />
+                        <button className="danger" onClick={() => { setMenu(null); setSettings({ ...b, _delete: true }); }}>Delete…</button>
+                      </>
+                    )}
                   </div>
                 )}
               </div>
@@ -97,18 +123,14 @@ export function Dashboard({ navigate, me }: { navigate: (p: string) => void; me:
           </div>
         )}
       </div>
-      {confirm && (
-        <div className="modal-bg" onPointerDown={() => setConfirm(null)}>
-          <div className="modal" onPointerDown={(e) => e.stopPropagation()}>
-            <h3>Delete “{confirm.name}”?</h3>
-            <p>The board goes away for everyone on the team.</p>
-            <div className="row">
-              <button className="btn ghost" onClick={() => setConfirm(null)}>Cancel</button>
-              <button className="btn danger" onClick={async () => { await fetch(`/api/boards/${confirm.id}`, { method: 'DELETE' }); setConfirm(null); load(); }}>Delete</button>
-            </div>
-          </div>
-        </div>
+      {settings && (
+        <BoardSettings meta={boards?.find((b) => b.id === settings.id) ?? settings} me={me?.email} onToast={onToast}
+          startDelete={!!settings._delete}
+          onClose={() => setSettings(null)}
+          onChange={(m) => setBoards((bs) => bs?.map((b) => (b.id === m.id ? { ...b, ...m } : b)) ?? null)}
+          onDeleted={() => { setSettings(null); load(); }} />
       )}
+      {toast && <div className="toast">{toast}</div>}
     </div>
   );
 }
