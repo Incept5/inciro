@@ -5,6 +5,7 @@ import { anchorPoint, boundsOf, connectorGeom, intersects, nearestSide, normRect
 import { color, hasText, makeConnector, makeDoc, makeFrame, makeShape, makeSticky, makeText, measureText } from '../defaults';
 import { ElementView } from './ElementView';
 import { PAGE_W, scrollDoc } from './DocView';
+import { EmbedLayer, openEmbed } from './EmbedView';
 import { addImageFile, cloneEls, frameChildren, toScreen, toWorld, viewRect, zoomAt, withAttached } from '../actions';
 
 type Snap = Record<string, El | null>;
@@ -199,6 +200,7 @@ export function Canvas({ onToast }: { onToast: (s: string) => void }) {
       setD({ kind: 'pan', sx: e.clientX, sy: e.clientY, cam: { x: s.camera.x, y: s.camera.y } });
       return;
     }
+    if (get().openEmbed) set({ openEmbed: null }); // a click on the board closes the live web page
     if (e.button === 2) return;
 
     // ----- creation tools (they stay on until Esc or V) -----
@@ -711,6 +713,7 @@ export function Canvas({ onToast }: { onToast: (s: string) => void }) {
     if (el.type === 'frame') {
       if (t?.dataset.frameTitle) { setFrameEdit(id); select([id]); return; }
     }
+    if (el.type === 'embed') { select([id]); openEmbed(el); return; }
     if (el.type === 'doc') {
       // remember where on the page you double-clicked, to put the caret there
       const k = el.w / PAGE_W;
@@ -756,7 +759,7 @@ export function Canvas({ onToast }: { onToast: (s: string) => void }) {
   const selBox = selectionBox(selected, els);
   const single = selected.length === 1 ? els[selected[0]] : null;
   const showHandles = selBox && !(single?.type === 'connector') && !selected.some((id) => els[id]?.locked) && !(d && (d.kind === 'move' || d.kind === 'connect')) && !editingId;
-  const showDots = single && (single.type === 'shape' || single.type === 'sticky' || single.type === 'image' || single.type === 'text' || single.type === 'doc') && !single.locked && !d && !editingId && tool === 'select';
+  const showDots = single && (single.type === 'shape' || single.type === 'sticky' || single.type === 'image' || single.type === 'text' || single.type === 'doc' || single.type === 'embed') && !single.locked && !d && !editingId && tool === 'select';
   const sel = new Set(selected);
 
   const z = camera.zoom;
@@ -909,6 +912,8 @@ export function Canvas({ onToast }: { onToast: (s: string) => void }) {
           })()}
         </g>
       </svg>
+
+      <EmbedLayer />
 
       {frameEdit && els[frameEdit] && els[frameEdit].type === 'frame' && (() => {
         const f = els[frameEdit] as Extract<El, { type: 'frame' }>;

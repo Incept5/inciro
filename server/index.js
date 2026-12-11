@@ -8,6 +8,7 @@ import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { SESv2Client, SendEmailCommand } from '@aws-sdk/client-sesv2';
+import { checkEmbed } from './embed.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 8787);
@@ -258,6 +259,8 @@ button,a{display:inline-block;padding:13px 26px;border:0;border-radius:10px;back
     : `<h2>This link does not work</h2><p>It was used before or it is too old.</p><a href="/login">Get a new link</a>`}</div></body></html>`;
 }
 
+const embedCache = new Map(); // url -> { at, result }
+
 // ---------- routes ----------
 const server = http.createServer(async (req, res) => {
   try {
@@ -354,6 +357,15 @@ const server = http.createServer(async (req, res) => {
       return send(res, 200, meta);
     }
 
+    if (p === '/api/embed-check' && req.method === 'GET') {
+      const target = String(url.searchParams.get('url') || '').slice(0, 2000);
+      const hit = embedCache.get(target);
+      if (hit && hit.at > Date.now() - 10 * 60e3) return send(res, 200, hit.result);
+      const result = await checkEmbed(target, PUBLIC_URL);
+      embedCache.set(target, { at: Date.now(), result });
+      if (embedCache.size > 500) embedCache.delete(embedCache.keys().next().value);
+      return send(res, 200, result);
+    }
     if (p === '/api/upload' && req.method === 'POST') {
       const type = String(req.headers['content-type'] || '');
       const ext = { 'image/png': '.png', 'image/jpeg': '.jpg', 'image/gif': '.gif', 'image/webp': '.webp', 'image/svg+xml': '.svg' }[type];

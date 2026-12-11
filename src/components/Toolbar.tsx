@@ -1,8 +1,9 @@
-import { useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   MousePointer2, Hand, StickyNote, Type, Shapes, Spline, PenLine, Frame, ImagePlus, Undo2, Redo2, Highlighter, Eraser,
-  MoveUpRight, CornerDownRight, Waves, FileText,
+  MoveUpRight, CornerDownRight, Waves, FileText, Globe,
 } from 'lucide-react';
+import { EmbedPrompt, addEmbed } from './EmbedView';
 import { useStore, set, setTool, undo, redo } from '../store';
 import type { Tool } from '../types';
 import { SHAPES, STICKY_COLORS, color } from '../defaults';
@@ -28,6 +29,12 @@ export function Toolbar({ onToast }: { onToast: (s: string) => void }) {
   const tool = useStore((s) => s.tool);
   const shapeKind = useStore((s) => s.shapeKind);
   const stickyColor = useStore((s) => s.stickyColor);
+  const [embedAsk, setEmbedAsk] = useState(false);
+  useEffect(() => {
+    const ask = () => setEmbedAsk(true);
+    window.addEventListener('inciro:embed', ask);
+    return () => window.removeEventListener('inciro:embed', ask);
+  }, []);
   const penColor = useStore((s) => s.penColor);
   const penWidth = useStore((s) => s.penWidth);
   const route = useStore((s) => s.connectorRoute);
@@ -57,6 +64,13 @@ export function Toolbar({ onToast }: { onToast: (s: string) => void }) {
       {btn('pen', <PenLine size={20} />, 'Pen', 'P', drawing)}
       {btn('frame', <Frame size={20} />, 'Frame', 'F')}
       {btn('doc', <FileText size={20} />, 'Document (A4 page)', 'D')}
+      <button className={`icon-btn ${embedAsk ? 'active' : ''}`} title="Web page (W)" onClick={() => setEmbedAsk(!embedAsk)}><Globe size={20} /></button>
+      {embedAsk && (
+        <EmbedPrompt
+          onClose={() => setEmbedAsk(false)}
+          onAdd={(url) => { setEmbedAsk(false); setTool('select'); addEmbed(url, viewCenter(), onToast); }}
+        />
+      )}
       <button className="icon-btn" title="Upload image" onClick={() => fileRef.current?.click()}><ImagePlus size={20} /></button>
       <input
         ref={fileRef} type="file" accept="image/*" multiple hidden

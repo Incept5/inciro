@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { addEmbed, normalizeUrl, openEmbed } from './EmbedView';
 import { Minus, Plus, Map as MapIcon, Grid3x3, Magnet, Moon, Sun, Keyboard, Maximize, ChevronDown, Link2, LayoutDashboard, LogOut, Copy as CopyIcon } from 'lucide-react';
 import { useStore, get, set, setSender, applyRemote, flush, select, undo, redo, removeEls, setTool, setTheme, updateEls, putEls } from '../store';
 import type { El, Peer } from '../types';
@@ -152,7 +153,8 @@ export function Board({ id, navigate }: { id: string; navigate: (p: string) => v
       }
       if (e.key === 'Enter' && s.selected.length === 1) {
         const el = s.els[s.selected[0]];
-        if (el && (hasText(el) || el.type === 'connector' || el.type === 'doc') && !el.locked) { e.preventDefault(); set({ editingId: el.id }); }
+        if (el?.type === 'embed') { e.preventDefault(); openEmbed(el); }
+        else if (el && (hasText(el) || el.type === 'connector' || el.type === 'doc') && !el.locked) { e.preventDefault(); set({ editingId: el.id }); }
         return;
       }
       if (e.key.startsWith('Arrow') && s.selected.length) {
@@ -172,6 +174,7 @@ export function Board({ id, navigate }: { id: string; navigate: (p: string) => v
         if (k === 'o') set({ shapeKind: 'ellipse' });
         setTool(tools[k]);
       }
+      else if (k === 'w' && !e.metaKey && !e.ctrlKey && !e.altKey) { e.preventDefault(); window.dispatchEvent(new Event('inciro:embed')); }
     };
     const onPaste = async (e: ClipboardEvent) => {
       const t = e.target as HTMLElement;
@@ -187,6 +190,8 @@ export function Board({ id, navigate }: { id: string; navigate: (p: string) => v
         try { pasteEls(JSON.parse(text.slice(7))); } catch { pasteEls(null); }
         return;
       }
+      const link = /^https?:\/\/\S+$/i.test(text.trim()) ? normalizeUrl(text) : null;
+      if (link) { addEmbed(link, at, onToast); return; }
       if (text.trim()) {
         const el = makeText(at.x, at.y);
         el.text = text.trim().slice(0, 5000);

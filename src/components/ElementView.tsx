@@ -3,6 +3,7 @@ import type { Cap, ConnectorEl, El, Pt, StickyEl, ShapeEl, TextEl, StrokeStyle }
 import { connectorGeom, penPath, shapePath, textInset } from '../geometry';
 import { color, fitFont, measureText, wordFitFont } from '../defaults';
 import { DocView } from './DocView';
+import { EmbedCard } from './EmbedView';
 
 type Theme = 'light' | 'dark';
 
@@ -267,6 +268,8 @@ function ElementViewInner({ el, els, theme, zoom, editing, onText, onLiveHeight 
       );
     case 'doc':
       return <DocView el={el} editing={editing} />;
+    case 'embed':
+      return <EmbedCard el={el} />;
     case 'connector':
       return <ConnectorView el={el} els={els} theme={theme} zoom={zoom} editing={editing} onLabelDone={(t) => onText(el.id, t)} />;
   }

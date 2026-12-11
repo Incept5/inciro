@@ -67,6 +67,17 @@ export interface DocEl extends Base {
   html: string; // sanitized rich text (headings, lists, bold...)
   fill: string;
 }
+/** A web page on the board: a preview card, and a live page for whoever opens it. */
+export interface EmbedEl extends Base {
+  type: 'embed';
+  url: string; // the address someone pasted
+  embedUrl: string; // the address that goes in the frame (a YouTube watch link becomes its player link)
+  site: string; // example.com
+  title: string;
+  image: string; // preview picture from the page, or ''
+  status: 'checking' | 'yes' | 'no' | 'unknown';
+  reason?: string; // why it cannot open on the board
+}
 export interface End {
   id?: string; // attached element
   side?: Side | 'auto';
@@ -87,7 +98,7 @@ export interface ConnectorEl extends Base {
   waypoints?: Pt[]; // bend points the line passes through (world coords)
 }
 
-export type El = StickyEl | ShapeEl | TextEl | FrameEl | PenEl | ImageEl | ConnectorEl | DocEl;
+export type El = StickyEl | ShapeEl | TextEl | FrameEl | PenEl | ImageEl | ConnectorEl | DocEl | EmbedEl;
 export type ElType = El['type'];
 
 export type Tool =

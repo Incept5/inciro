@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
+import { openEmbed } from './EmbedView';
 import {
   Bold, Italic, Underline, Strikethrough, AlignLeft, AlignCenter, AlignRight, Lock, Unlock, Copy, Trash2,
   BringToFront, SendToBack, AlignStartVertical, AlignCenterVertical, AlignEndVertical, AlignStartHorizontal,
   AlignCenterHorizontal, AlignEndHorizontal, AlignHorizontalSpaceAround, AlignVerticalSpaceAround, LayoutGrid,
-  MoveUpRight, CornerDownRight, Waves, ArrowLeftRight, MoreHorizontal, AlignVerticalJustifyStart, AlignVerticalJustifyCenter, AlignVerticalJustifyEnd, Eraser } from 'lucide-react';
+  MoveUpRight, CornerDownRight, Waves, ArrowLeftRight, MoreHorizontal, AlignVerticalJustifyStart, AlignVerticalJustifyCenter, AlignVerticalJustifyEnd, Eraser, Play, ExternalLink,
+} from 'lucide-react';
 import { useStore, get, updateEls, removeEls } from '../store';
 import type { Cap, El, StrokeStyle } from '../types';
 import { boundsOf, unionRects } from '../geometry';
@@ -52,6 +54,7 @@ export function SelectionToolbar() {
   const [pop, setPop] = useState<Pop>(null);
   const ref = useRef<HTMLDivElement>(null);
 
+  const openId = useStore((s) => s.openEmbed);
   useEffect(() => { setPop(null); }, [selected.join()]);
   useEffect(() => {
     const h = (e: PointerEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) setPop(null); };
@@ -62,6 +65,7 @@ export function SelectionToolbar() {
   const items = selected.map((id) => els[id]).filter(Boolean) as El[];
   if (!items.length) return null;
   if (editingId && els[editingId]?.type === 'doc') return null;
+  if (openId && selected.includes(openId)) return null; // the live web page has its own bar
   const box = unionRects(items.map((e) => boundsOf(e, els)))!;
   const top = toScreen(box.x + box.w / 2, box.y, camera);
   const bottom = toScreen(box.x, box.y + box.h, camera);
@@ -99,6 +103,12 @@ export function SelectionToolbar() {
         <button className="icon-btn" title="Unlock (⌘L)" onClick={toggleLock}><Unlock size={18} /></button>
       ) : (
         <>
+          {one?.type === 'embed' && (
+            <>
+              {one.status !== 'no' && <button className="icon-btn" title="Open the page here (Enter)" onClick={() => openEmbed(one)}><Play size={18} /></button>}
+              <button className="icon-btn" title="Open in a new tab" onClick={() => window.open(one.url, '_blank', 'noopener,noreferrer')}><ExternalLink size={18} /></button>
+            </>
+          )}
           {shapes.length > 0 && types.size === 1 && (
             <button className="icon-btn" title="Shape" onClick={() => toggle('shape')}><ShapeIcon kind={(shapes[0] as Extract<El, { type: 'shape' }>).shape} size={18} /></button>
           )}

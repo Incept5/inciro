@@ -31,6 +31,7 @@ export interface State {
   theme: 'light' | 'dark';
   docScroll: Record<string, number>; // how far each doc page is scrolled (page px, local only)
   docClick: { id: string; x: number; y: number } | null; // where a doc was double-clicked (page px)
+  openEmbed: string | null; // the web page that is live on this screen (only 1, only for this person)
 }
 
 export const useStore = create<State>(() => ({
@@ -59,6 +60,7 @@ export const useStore = create<State>(() => ({
   theme: (localStorage.getItem('inciro.theme') as 'light' | 'dark') || 'light',
   docScroll: {},
   docClick: null,
+  openEmbed: null,
 }));
 
 export const get = useStore.getState;
